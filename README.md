@@ -6,6 +6,20 @@ Nova experiência digital para lista escolar, produtos, empresas, escolas parcei
 
 Projeto em HTML, CSS e JavaScript puro.
 
+## Lista escolar — triagem simplificada (volta às aulas)
+
+Cada item mostra só nome, especificações da lista (`obs`/`conteudoEmbalagem`), marca indicada pela lista
+(`marcaSugerida`), quantidade e **Quero comprar / Já tenho**. Não há personalização por item (cor, marca,
+estampa, modelo): a equipe prioriza opções econômicas disponíveis e respeita o que a escola especificou.
+"Já tenho" fica fora da mensagem. Preferências gerais da criança (cor/estilo, observações, critério do
+orçamento) continuam, mas a de cor é **opcional**. O critério do orçamento é fixo e só informativo
+(sem seletor): toda mensagem sai com `Critério para o orçamento: Mais econômico`, inclusive rascunhos
+antigos que tinham outro critério; `school_list_budget_preference_change` deixa de disparar. O link
+"O que é este item?" (busca de imagens) continua em cada card. Pedidos salvos antes da mudança têm a antiga
+`preferenciaCliente` descartada ao restaurar. Evento removido: `school_list_item_preference_change`
+(a entrada continua na lista fechada de `consent.js` só por compatibilidade). Formato da mensagem para o
+CRM inalterado (mesmos rótulos); só sumiu a sub-linha `   Preferência: …` por item e mudou a frase final.
+
 ## Analytics e métricas
 
 O site tem uma camada de tracking própria em `assets/app.js`, pensada para funcionar com ou sem
@@ -78,13 +92,13 @@ Funções auxiliares disponíveis globalmente: `trackWhatsappClick`, `trackCtaCl
 | `school_list_upload_file_selected` | Arquivo(s) selecionado(s) na lista escolar | `file_count` |
 | `school_list_form_attempt` / `_error` | Tentativa de enviar o formulário de upload / erro de validação | `reason` (nunca o valor digitado) |
 | `school_list_analysis_started` / `_completed` | Início e fim da análise da lista (IA) | `file_count` / `item_count` |
-| `school_list_item_toggle` | Marcar item como "Quero"/"Não quero" | `action`, `item_id` |
+| `school_list_item_toggle` | Marcar item como "Quero comprar"/"Já tenho" | `action` (`incluir`/`excluir`), `item_id` |
 | `school_list_quantity_change` | Alterar quantidade de um item | `action`, `item_id`, `quantity` |
-| `school_list_mark_all_toggle` | Botão "Marcar todos" | `new_state` |
+| `school_list_mark_all_toggle` | Botão "Marcar todos" | `new_state` (`nao_quero` = todos "Já tenho"; valor mantido por continuidade) |
 | `school_list_restart` | Botão "Limpar pedido" / recomeçar | — |
 | `school_list_submit_whatsapp` | Clique em "Enviar lista" **aprovado na validação** (o WhatsApp abre; o site não sabe se a mensagem foi enviada — não é pedido recebido) | `lists_count`, `items_included`, `items_excluded`, `items_total` |
 | `school_list_analysis_failed` | Análise não chegou à revisão | `error_type`: `preparo_arquivo`, `arquivo_grande_demais`, `criancas_diferentes`, `nenhum_item`, `erro_servidor`, `resposta_invalida`, `conexao`; `file_count` |
-| `school_list_send_blocked` | Clique em "Enviar lista" barrado pela validação | `reason`: `nome_crianca_ausente`, `preferencia_ausente` |
+| `school_list_send_blocked` | Clique em "Enviar lista" barrado pela validação | `reason`: `nome_crianca_ausente` (`preferencia_ausente` deixou de existir: preferência de cor agora é opcional) |
 
 A etapa de **revisão** começa no mesmo instante de `school_list_analysis_completed` (o estado
 `estado-resultado` é aberto ali). Funil da lista: `analysis_started` → `analysis_completed` (revisão

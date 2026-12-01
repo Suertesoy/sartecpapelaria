@@ -93,12 +93,18 @@
           <!-- Copy esquerda -->
           <div style="display: flex; flex-direction: column; gap: 20px; max-width: 520px;">
             <span class="kicker">Lista Escolar</span>
-            <h2 style="font-family: Archivo, sans-serif; font-weight: 800; font-size: clamp(26px, 3.5vw, 38px); margin: 0; letter-spacing: -0.02em; line-height: 1.15; color: #FFFFFF;">Tire foto da lista. A gente organiza o pedido com você.</h2>
-            <p style="margin: 0; font-size: 17px; line-height: 1.6; color: rgba(255,255,255,0.86);">Envie a foto ou o PDF, revise os itens encontrados, ajuste quantidades, marque o que já tem em casa e receba o orçamento pelo WhatsApp.</p>
+            <h2 style="font-family: Archivo, sans-serif; font-weight: 800; font-size: clamp(26px, 3.5vw, 38px); margin: 0; letter-spacing: -0.02em; line-height: 1.15; color: #FFFFFF;">Sua lista escolar sem complicação.</h2>
+            <p style="margin: 0; font-size: 17px; line-height: 1.6; color: rgba(255,255,255,0.86);">Envie sua lista, selecione os materiais que precisa comprar e solicite seu orçamento. Nossa equipe busca opções econômicas, respeitando as especificações pedidas pela escola.</p>
+            <ol style="margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.7; color: rgba(255,255,255,0.86);">
+              <li>Envie sua lista de material escolar.</li>
+              <li>Confira os materiais identificados.</li>
+              <li>Selecione o que precisa comprar e ajuste as quantidades.</li>
+              <li>Receba seu orçamento pelo WhatsApp.</li>
+            </ol>
             <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px;">
               <a href="lista-escolar.html" style="background: #DC2626; color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 16px; padding: 14px 24px; border-radius: 13px; box-shadow: 0 4px 14px rgba(220,38,38,0.25);">Enviar minha lista</a>
             </div>
-            <p style="margin: 4px 0 0; font-size: 13.5px; color: rgba(255,255,255,0.68);">Sem cadastro e sem pagamento no site. A equipe confirma tudo com você antes do orçamento.</p>
+            <p style="margin: 4px 0 0; font-size: 13.5px; color: rgba(255,255,255,0.68);">Sem cadastro e sem pagamento no site. Cores, estampas e marcas não especificadas na lista ficam sujeitas à disponibilidade.</p>
           </div>
 
           <!-- Preview animado da ferramenta -->
@@ -135,51 +141,39 @@
               <!-- Fases 3–5: 5 itens organizados -->
               <div class="hlp-items-area" id="hlp-items-area">
 
-                <!-- Card 0: Caderno + preferência -->
+                <!-- Card 0: Caderno (especificação da lista) -->
                 <div class="hlp-card" id="hlpc-0">
                   <div class="hlp-card-main">
                     <p class="hlp-name">Caderno universitário 96 folhas</p>
-                    <div class="hlp-pref-area" id="hlp-pref-area-0">
-                      <span class="hlp-add-pref-btn" id="hlp-add-pref-0">+ Adicionar preferência</span>
-                      <div class="hlp-typing-row" id="hlp-typing-0"><span class="hlp-typing-label">Preferência: </span><span class="hlp-typing-text" id="hlp-typing-text-0"></span><span class="hlp-cursor">|</span></div>
-                      <span class="hlp-chip" id="hlp-chip-0">Preferência: capa simples</span>
-                    </div>
+                    <span class="hlp-obs">Capa dura</span>
                   </div>
                   <div class="hlp-card-bottom">
                     <div class="hlp-qty"><span class="hlp-qty-btn">−</span><span class="hlp-qty-num">4</span><span class="hlp-qty-btn">+</span></div>
-                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Não quero</span></div>
+                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Já tenho</span></div>
                   </div>
                 </div>
 
-                <!-- Card 1: Lápis de cor + marca -->
+                <!-- Card 1: Lápis de cor (marca indicada pela escola) -->
                 <div class="hlp-card" id="hlpc-1">
                   <div class="hlp-card-main">
                     <p class="hlp-name">Lápis de cor 24 cores</p>
-                    <div class="hlp-pref-area" id="hlp-pref-area-1">
-                      <span class="hlp-add-pref-btn" id="hlp-add-pref-1">+ Adicionar preferência</span>
-                      <div class="hlp-typing-row" id="hlp-typing-1"><span class="hlp-typing-label">Marca: </span><span class="hlp-typing-text" id="hlp-typing-text-1"></span><span class="hlp-cursor">|</span></div>
-                      <span class="hlp-chip" id="hlp-chip-1">Marca: Faber-Castell</span>
-                    </div>
+                    <span class="hlp-obs">Marca indicada na lista: Faber-Castell</span>
                   </div>
                   <div class="hlp-card-bottom">
                     <div class="hlp-qty"><span class="hlp-qty-btn">−</span><span class="hlp-qty-num">1</span><span class="hlp-qty-btn">+</span></div>
-                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Não quero</span></div>
+                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Já tenho</span></div>
                   </div>
                 </div>
 
-                <!-- Card 2: Pasta polionda + cor -->
+                <!-- Card 2: Pasta polionda (especificação da lista) -->
                 <div class="hlp-card" id="hlpc-2">
                   <div class="hlp-card-main">
                     <p class="hlp-name">Pasta polionda</p>
-                    <div class="hlp-pref-area" id="hlp-pref-area-2">
-                      <span class="hlp-add-pref-btn" id="hlp-add-pref-2">+ Adicionar preferência</span>
-                      <div class="hlp-typing-row" id="hlp-typing-2"><span class="hlp-typing-label">Cor: </span><span class="hlp-typing-text" id="hlp-typing-text-2"></span><span class="hlp-cursor">|</span></div>
-                      <span class="hlp-chip" id="hlp-chip-2">Cor: amarela</span>
-                    </div>
+                    <span class="hlp-obs">Azul, tamanho ofício</span>
                   </div>
                   <div class="hlp-card-bottom">
                     <div class="hlp-qty"><span class="hlp-qty-btn">−</span><span class="hlp-qty-num">2</span><span class="hlp-qty-btn">+</span></div>
-                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Não quero</span></div>
+                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Já tenho</span></div>
                   </div>
                 </div>
 
@@ -188,18 +182,18 @@
                   <div class="hlp-card-main"><p class="hlp-name">Lápis grafite nº 2</p></div>
                   <div class="hlp-card-bottom">
                     <div class="hlp-qty"><span class="hlp-qty-btn">−</span><span class="hlp-qty-num" id="hlp-qty-3">8</span><span class="hlp-qty-btn">+</span></div>
-                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Não quero</span></div>
+                    <div class="hlp-toggle"><span class="hlp-opt hlp-opt-inc hlp-ativo">Quero</span><span class="hlp-opt hlp-opt-exc">Já tenho</span></div>
                   </div>
                 </div>
 
-                <!-- Card 4: Tesoura → Não quero -->
+                <!-- Card 4: Tesoura → Já tenho -->
                 <div class="hlp-card" id="hlpc-4">
                   <div class="hlp-card-main"><p class="hlp-name">Tesoura sem ponta</p></div>
                   <div class="hlp-card-bottom">
                     <div class="hlp-qty"><span class="hlp-qty-btn">−</span><span class="hlp-qty-num">1</span><span class="hlp-qty-btn">+</span></div>
                     <div class="hlp-toggle">
                       <span class="hlp-opt hlp-opt-inc hlp-ativo" id="hlp-inc-4">Quero</span>
-                      <span class="hlp-opt hlp-opt-exc" id="hlp-exc-4">Não quero</span>
+                      <span class="hlp-opt hlp-opt-exc" id="hlp-exc-4">Já tenho</span>
                     </div>
                   </div>
                 </div>
@@ -216,18 +210,18 @@
               <div class="hlp-summary" id="hlp-summary">
                 <div class="hlp-summary-inner">
                   <p class="hlp-summary-label">Resumo para orçamento</p>
-                  <p class="hlp-summary-meta">4 itens selecionados · 1 marcado como Não quero</p>
+                  <p class="hlp-summary-meta">4 itens para comprar · 1 marcado como Já tenho</p>
                   <div class="hlp-sum-block">
                     <div class="hlp-sum-row">Caderno universitário 96 folhas <span>× 4</span></div>
-                    <p class="hlp-sum-pref">Preferência: capa simples</p>
+                    <p class="hlp-sum-pref">Capa dura</p>
                   </div>
                   <div class="hlp-sum-block">
                     <div class="hlp-sum-row">Lápis de cor 24 cores <span>× 1</span></div>
-                    <p class="hlp-sum-pref">Marca: Faber-Castell</p>
+                    <p class="hlp-sum-pref">Marca indicada na lista: Faber-Castell</p>
                   </div>
                   <div class="hlp-sum-block">
                     <div class="hlp-sum-row">Pasta polionda <span>× 2</span></div>
-                    <p class="hlp-sum-pref">Cor: amarela</p>
+                    <p class="hlp-sum-pref">Azul, tamanho ofício</p>
                   </div>
                   <div class="hlp-sum-block">
                     <div class="hlp-sum-row">Lápis grafite nº 2 <span>× 3</span></div>
@@ -246,7 +240,7 @@
                   <div class="hlp-wapp-chat">
                     <div class="hlp-wapp-bubble" id="hlp-wapp-bubble">
                       <p>Olá, Sartec! Montei minha lista pelo site e gostaria de receber o orçamento.</p>
-                      <p class="hlp-wapp-items">Caderno × 4 · Lápis Faber-Castell × 1 · Pasta amarela × 2 · Lápis grafite × 3</p>
+                      <p class="hlp-wapp-items">Caderno capa dura × 4 · Lápis de cor Faber-Castell × 1 · Pasta polionda azul × 2 · Lápis grafite × 3</p>
                       <span class="hlp-wapp-check">✓✓</span>
                     </div>
                   </div>
