@@ -1,4 +1,7 @@
 import { readFileSync } from 'fs';
+import { mkdtemp, readdir, rm, stat } from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import formidable from 'formidable';
 import Anthropic from '@anthropic-ai/sdk';
 import sharp from 'sharp';
@@ -211,6 +214,28 @@ export async function recortarPagina(data) {
   })));
 }
 
+// ---------- Arquivos temporários ----------
+// Cada requisição grava os uploads numa pasta própria da área temporária da instância (/tmp na Vercel).
+// A pasta é apagada ao final, com sucesso ou erro (finally). Se a função for interrompida por timeout,
+// o finally não roda: a próxima requisição na mesma instância apaga pastas esquecidas há mais de
+// TEMP_MAX_IDADE_MS. A área temporária some de qualquer forma quando a instância é reciclada.
+const TEMP_PREFIXO = 'sartec-lista-';
+const TEMP_MAX_IDADE_MS = 5 * 60 * 1000;
+
+export async function limparTemporariosAntigos(base = os.tmpdir(), agora = Date.now()) {
+  let nomes = [];
+  try { nomes = await readdir(base); } catch { return 0; }
+  let removidas = 0;
+  for (const nome of nomes) {
+    if (!nome.startsWith(TEMP_PREFIXO)) continue;
+    const alvo = path.join(base, nome);
+    try {
+      if (agora - (await stat(alvo)).mtimeMs > TEMP_MAX_IDADE_MS) { await rm(alvo, { recursive: true, force: true }); removidas++; }
+    } catch { /* outra requisição pode ter apagado */ }
+  }
+  return removidas;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Método não permitido.' });
@@ -220,8 +245,22 @@ export default async function handler(req, res) {
     return res.status(503).json({ ok: false, error: 'API de IA não configurada no servidor.' });
   }
 
+  await limparTemporariosAntigos();
+  let pastaTemp = null;
+  try {
+    pastaTemp = await mkdtemp(path.join(os.tmpdir(), TEMP_PREFIXO));
+    return await analisar(req, res, pastaTemp);
+  } finally {
+    // Segunda proteção (erros antes da leitura). Em sucesso a pasta já foi apagada antes da IA.
+    if (pastaTemp) await rm(pastaTemp, { recursive: true, force: true }).catch(() => {
+      console.warn('[analisar-lista] Não foi possível apagar a pasta temporária desta análise.');
+    });
+  }
+}
+
+async function analisar(req, res, pastaTemp) {
   // Parse multipart/form-data — múltiplos arquivos no campo "arquivo"
-  const form = formidable({ maxFileSize: LIMITE_BYTES });
+  const form = formidable({ maxFileSize: LIMITE_BYTES, uploadDir: pastaTemp });
   let arquivos;
   try {
     const [, files] = await form.parse(req);
@@ -280,6 +319,9 @@ export default async function handler(req, res) {
       console.warn('[analisar-lista] Não foi possível ampliar a imagem. A análise usará a imagem integral.');
     }
   }
+  // Os arquivos já estão na memória (contentBlocks): o disco deixa de ser necessário antes da chamada à IA.
+  await rm(pastaTemp, { recursive: true, force: true }).catch(() => {});
+
   const qtd = arquivos.length;
   contentBlocks.push({
     type: 'text',
