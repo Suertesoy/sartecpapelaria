@@ -20,6 +20,36 @@ antigos que tinham outro critério; `school_list_budget_preference_change` deixa
 (a entrada continua na lista fechada de `consent.js` só por compatibilidade). Formato da mensagem para o
 CRM inalterado (mesmos rótulos); só sumiu a sub-linha `   Preferência: …` por item e mudou a frase final.
 
+## Proteção da API de análise (chamadas pagas à IA)
+
+- **No código (vale em produção, sem estado):** `api/analisar-lista.js` só aceita POST da própria origem
+  (Origin/Referer = host da requisição; prévias da Vercel incluídas) e recusa com 403 antes de gravar arquivo
+  ou chamar a IA. Limites por chamada: 5 arquivos, 4 MB cada, 20 MB no total, `max_tokens` 8192.
+  Não é limite de volume: um script pode forjar cabeçalhos.
+- **Limite de volume (PENDENTE de aprovação — configuração de produção):** regra de rate limiting do Firewall
+  da Vercel (Hobby: 1 regra por projeto, 1 milhão de requisições permitidas incluídas). Proposta: projeto
+  `sartec` → Firewall → Rules → "Rate limit análise de lista": *Request path* igual a `/api/analisar-lista` e
+  *Method* `POST`; contagem por **IP**, janela fixa de **10 min**, **40 requisições**; ação **Rate limit (429)**.
+  O site já mostra mensagem própria para 429. Contador em memória não foi usado: em serverless cada instância
+  teria o seu e o limite não valeria.
+- **Teto de gasto (recomendado, externo):** limite mensal de gasto do workspace no Console da Anthropic.
+
+## Fontes
+
+Archivo, Source Sans 3 e Caveat (SIL Open Font License 1.1, textos em `assets/fonts/OFL-*.txt`) ficam em
+`assets/fonts/` com `assets/fonts.css` (cópia fiel do CSS oficial do Google Fonts: mesmos pesos, `unicode-range` e
+`font-display: swap`). Nenhuma página acessa servidores do Google para fontes. Comparação de capturas antes/depois
+nas 6 páginas (desktop e mobile): texto idêntico.
+
+## Arquivos enviados para análise
+
+Gravados pelo `formidable` numa pasta própria por requisição em `/tmp` da instância. Apagados logo depois de
+lidos para a memória (antes da chamada à IA) e, como segunda proteção, no `finally` (erro de upload, tipo
+inválido, falha da IA). Se a função for interrompida por timeout, a próxima análise na mesma instância apaga
+pastas com mais de 5 min; a área some ao reciclar a instância. O conteúdo vai à API da Anthropic em base64
+(sem Files API); a retenção no fornecedor segue o contrato/configuração da conta Anthropic, fora do controle do site.
+Teste: `node --test tests/analisar-lista.temp.test.js` (IA simulada).
+
 ## Analytics e métricas
 
 O site tem uma camada de tracking própria em `assets/app.js`, pensada para funcionar com ou sem
@@ -97,7 +127,7 @@ Funções auxiliares disponíveis globalmente: `trackWhatsappClick`, `trackCtaCl
 | `school_list_mark_all_toggle` | Botão "Marcar todos" | `new_state` (`nao_quero` = todos "Já tenho"; valor mantido por continuidade) |
 | `school_list_restart` | Botão "Limpar pedido" / recomeçar | — |
 | `school_list_submit_whatsapp` | Clique em "Enviar lista" **aprovado na validação** (o WhatsApp abre; o site não sabe se a mensagem foi enviada — não é pedido recebido) | `lists_count`, `items_included`, `items_excluded`, `items_total` |
-| `school_list_analysis_failed` | Análise não chegou à revisão | `error_type`: `preparo_arquivo`, `arquivo_grande_demais`, `criancas_diferentes`, `nenhum_item`, `erro_servidor`, `resposta_invalida`, `conexao`; `file_count` |
+| `school_list_analysis_failed` | Análise não chegou à revisão | `error_type`: `preparo_arquivo`, `arquivo_grande_demais`, `criancas_diferentes`, `nenhum_item`, `erro_servidor`, `resposta_invalida`, `conexao`, `limite_temporario` (429); `file_count` |
 | `school_list_send_blocked` | Clique em "Enviar lista" barrado pela validação | `reason`: `nome_crianca_ausente` (`preferencia_ausente` deixou de existir: preferência de cor agora é opcional) |
 
 A etapa de **revisão** começa no mesmo instante de `school_list_analysis_completed` (o estado
