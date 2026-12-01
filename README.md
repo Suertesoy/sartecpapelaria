@@ -12,7 +12,10 @@ Cada item mostra só nome, especificações da lista (`obs`/`conteudoEmbalagem`)
 (`marcaSugerida`), quantidade e **Quero comprar / Já tenho**. Não há personalização por item (cor, marca,
 estampa, modelo): a equipe prioriza opções econômicas disponíveis e respeita o que a escola especificou.
 "Já tenho" fica fora da mensagem. Preferências gerais da criança (cor/estilo, observações, critério do
-orçamento) continuam, mas a de cor é **opcional**. Pedidos salvos antes da mudança têm a antiga
+orçamento) continuam, mas a de cor é **opcional**. O critério do orçamento é fixo e só informativo
+(sem seletor): toda mensagem sai com `Critério para o orçamento: Mais econômico`, inclusive rascunhos
+antigos que tinham outro critério; `school_list_budget_preference_change` deixa de disparar. O link
+"O que é este item?" (busca de imagens) continua em cada card. Pedidos salvos antes da mudança têm a antiga
 `preferenciaCliente` descartada ao restaurar. Evento removido: `school_list_item_preference_change`
 (a entrada continua na lista fechada de `consent.js` só por compatibilidade). Formato da mensagem para o
 CRM inalterado (mesmos rótulos); só sumiu a sub-linha `   Preferência: …` por item e mudou a frase final.

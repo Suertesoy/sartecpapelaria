@@ -150,7 +150,7 @@ export async function faseMobile(ctx) {
     await s.ctx.close();
   });
 
-  await teste('B4 mobile: copy curta da criança + critério em linhas, padrão "Mais econômico", seleção funciona', async () => {
+  await teste('B4 mobile: copy curta da criança + critério só informativo, mensagem com "Mais econômico"', async () => {
     const s = await abrir(browser, base, { viewport: { width: 390, height: 844 }, mobile: true });
     const { page } = s;
     await ateResultado(s);
@@ -160,26 +160,20 @@ export async function faseMobile(ctx) {
     ok(rotulos[1].startsWith('O que ela gosta?'), 'rótulo gosto: ' + rotulos[1]);
     ok(rotulos[1].includes('Opcional'), 'preferência geral opcional');
     ok(rotulos[2].includes('Alguma observação?') && rotulos[2].includes('Opcional'), 'obs opcional');
-    const opts = await page.locator('.preferencia-option').evaluateAll(bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim()));
-    igual(opts, ['Mais econômico Priorizar menor preço', 'Melhor custo-benefício Equilíbrio entre preço e qualidade', 'Seguir sugestões da escola Priorizar marcas sugeridas', 'Maior qualidade Priorizar marcas melhores'], 'linhas de critério');
-    igual(await page.evaluate(() => estado.rascunho.preferenciaGeral), 'economico', 'padrão');
-    igual(await page.locator('.preferencia-option').first().getAttribute('aria-pressed'), 'true', 'aria-pressed padrão');
-    await page.locator('.preferencia-option').nth(3).click();
-    igual(await page.evaluate(() => estado.rascunho.preferenciaGeral), 'qualidade', 'valor interno preservado');
-    igual(await page.locator('.preferencia-option').nth(3).getAttribute('aria-pressed'), 'true', 'aria-pressed novo');
-    // a mensagem do WhatsApp continua usando o rótulo original
+    // critério do orçamento: só informativo, sem seletor; mensagem mantém "Mais econômico"
+    igual(await page.locator('.preferencia-option, #bloco-preferencia button').count(), 0, 'sem seletor de critério');
+    ok((await page.locator('#bloco-preferencia').innerText()).includes('opções econômicas disponíveis'), 'texto informativo');
+    igual(await page.evaluate(() => estado.rascunho.preferenciaGeral), 'economico', 'valor interno');
     await page.fill('#aluno-nome', 'Aluno');
     await page.fill('#aluno-cor', 'azul');
     const href = decodeURIComponent(await page.locator('#btn-enviar').getAttribute('href'));
-    ok(href.includes('Critério para o orçamento: Marcas de maior qualidade'), 'WhatsApp usa o rótulo completo');
-    // alturas: cada linha baixa
-    const alturas = await page.locator('.preferencia-option').evaluateAll(bs => bs.map(b => Math.round(b.getBoundingClientRect().height)));
-    ok(alturas.every(h => h <= 56), 'linhas compactas: ' + alturas);
-    console.log('       alturas das linhas do critério (390px):', alturas.join(', '));
+    ok(href.includes('Critério para o orçamento: Mais econômico'), 'contrato do CRM preservado');
+    const alturas = [Math.round(await page.locator('#bloco-preferencia').evaluate(e => e.getBoundingClientRect().height))];
+    console.log('       altura do bloco informativo do critério (390px):', alturas.join(', '));
     await s.ctx.close();
   });
 
-  await teste('B5 cards: só nome, especificações, marca indicada, quantidade e Quero comprar/Já tenho', async () => {
+  await teste('B5 cards: nome, especificações, marca indicada, "O que é este item?", quantidade e Quero comprar/Já tenho', async () => {
     const s = await abrir(browser, base, { viewport: { width: 390, height: 844 }, mobile: true });
     const { page } = s;
     await ateResultado(s);
@@ -189,8 +183,11 @@ export async function faseMobile(ctx) {
     igual(comMarca, ITENS_COM_MARCA, 'cards com marca indicada');
     ok((await page.locator('.item-card .marca-sugerida').first().innerText()).includes('Tilibra'), 'marca indicada na lista aparece');
     // sem personalização individual: nenhum campo, link ou seletor extra no card
-    igual(await page.locator('.item-card input, .item-card select, .item-card textarea, .item-card a').count(), 0, 'sem campos/links no card');
-    igual(await page.locator('.item-card .marca-preferencia-toggle, .item-card .item-img-buscar').count(), 0, 'personalização removida');
+    igual(await page.locator('.item-card input, .item-card select, .item-card textarea').count(), 0, 'sem campos no card');
+    igual(await page.locator('.item-card .marca-preferencia-toggle, .item-card .marca-preferencia-input').count(), 0, 'personalização removida');
+    igual(await page.locator('.item-card a').count(), 8, 'só o link de ajuda em cada card');
+    igual(await page.locator('.item-card .item-img-buscar').first().innerText(), 'O que é este item?', 'link "O que é este item?" restaurado');
+    ok((await page.locator('.item-card .item-img-buscar').first().getAttribute('href')).startsWith('https://www.google.com/search?tbm=isch&q='), 'busca de imagens');
     igual(await page.locator('.item-card').first().locator('button').allInnerTexts(), ['−', '+', 'Quero comprar', 'Já tenho'], 'controles do card');
     await page.locator('.item-card [data-acao="mais"]').first().click();
     igual(await page.evaluate(() => estado.rascunho.itens[0].qty), 5, 'quantidade');
@@ -502,10 +499,10 @@ export async function faseMobile(ctx) {
     await page.waitForSelector('#estado-resultado.ativo');
     await page.waitForTimeout(200);
     igual(await page.evaluate(() => estado.rascunho.itens.map(i => [i.qty, i.incluso, 'preferenciaCliente' in i])), [[3, true, false], [1, false, false]], 'quantidade e escolha mantidas, preferência por item descartada');
-    igual(await page.evaluate(() => [estado.rascunho.aluno.preferenciaCor, estado.rascunho.preferenciaGeral]), ['verde', 'custo_ben'], 'preferências gerais mantidas');
+    igual(await page.evaluate(() => [estado.rascunho.aluno.preferenciaCor, estado.rascunho.preferenciaGeral]), ['verde', 'economico'], 'preferência de cor mantida; critério antigo vira Mais econômico');
     const msg = await mensagem(page);
     ok(!msg.includes('Marca Antiga Exigida') && !msg.includes('estampa X'), 'personalização antiga não transmitida');
-    ok(msg.includes('• 3x Caderno brochura (Capa dura azul)') && msg.includes('Preferência de cor: verde') && msg.includes('Critério para o orçamento: Melhor custo-benefício'), 'especificação e preferências gerais transmitidas');
+    ok(msg.includes('• 3x Caderno brochura (Capa dura azul)') && msg.includes('Preferência de cor: verde') && msg.includes('Critério para o orçamento: Mais econômico') && !msg.includes('custo-benefício'), 'especificação e preferências gerais transmitidas');
     ok(!msg.includes('Régua'), '"Já tenho" fora');
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();

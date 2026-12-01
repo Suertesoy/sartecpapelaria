@@ -163,6 +163,7 @@ function semPersonalizacaoPorItem(lista) {
     ...lista,
     aluno: { nome: '', preferenciaCor: '', observacoes: '', ...(lista.aluno || {}) },
     metadados: { escola: '', anoSerie: '', segmento: '', anoLetivo: '', ...(lista.metadados || {}) },
+    preferenciaGeral: 'economico', // seletor de critério removido: não segue critério invisível
     itens: itens.map(({ preferenciaCliente, ...resto }) => resto),
   };
 }
@@ -1003,34 +1004,19 @@ function renderizarAluno() {
   reiniciarPendentes(); // novo render (outra lista ou novo resultado): recomeça sem aviso
 }
 
+// Volta às aulas: critério fixo e só informativo (sem seletor). O valor "economico" continua
+// indo na mensagem como "Critério para o orçamento: Mais econômico" (contrato com o CRM).
+// PREFERENCIAS_GERAL fica como tabela de rótulos para reativar o seletor no futuro.
 function renderizarPreferenciaGeral() {
   const bloco = document.getElementById('bloco-preferencia');
   if (!bloco) return;
+  estado.rascunho.preferenciaGeral = 'economico';
   bloco.innerHTML = `
     <div class="preferencia-orcamento">
-      <p class="preferencia-titulo"><span class="le-desk">Preferência para o orçamento</span><span class="le-mob">Critério do orçamento</span></p>
-      <p class="preferencia-desc">Por padrão, a equipe prioriza opções econômicas disponíveis e respeita as especificações pedidas pela escola. Cores, estampas e marcas não especificadas na lista ficam sujeitas à disponibilidade.</p>
-      <div class="preferencia-options">
-        ${PREFERENCIAS_GERAL.map(p => `
-        <button class="preferencia-option${estado.rascunho.preferenciaGeral === p.id ? ' ativo' : ''}" type="button" data-pref="${p.id}" aria-pressed="${estado.rascunho.preferenciaGeral === p.id}">
-          <strong><span class="le-desk">${esc(p.label)}</span><span class="le-mob">${esc(p.labelMob)}</span></strong>
-          <span class="pref-desc"><span class="le-desk">${esc(p.desc)}</span><span class="le-mob">${esc(p.descMob)}</span></span>
-        </button>`).join('')}
-      </div>
+      <p class="preferencia-titulo"><span class="le-desk">Como montamos o orçamento</span><span class="le-mob">Como montamos o orçamento</span></p>
+      <p class="preferencia-desc">A equipe prioriza opções econômicas disponíveis e respeita as especificações pedidas pela escola. Cores, estampas e marcas não especificadas na lista ficam sujeitas à disponibilidade. Precisa de algo específico? Combine com a equipe pelo WhatsApp.</p>
     </div>
   `;
-  bloco.querySelectorAll('.preferencia-option').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const mudou = estado.rascunho.preferenciaGeral !== btn.dataset.pref;
-      estado.rascunho.preferenciaGeral = btn.dataset.pref;
-      bloco.querySelectorAll('.preferencia-option').forEach(b => {
-        b.classList.toggle('ativo', b === btn);
-        b.setAttribute('aria-pressed', String(b === btn));
-      });
-      atualizarLinkEnviar();
-      if (mudou) trackEvent('school_list_budget_preference_change', { preference: btn.dataset.pref, list_number: estado.rascunho.num });
-    });
-  });
 }
 
 function resumoMetadados(m) {
@@ -1135,11 +1121,12 @@ function renderizarResultado() {
   renderizarPreferenciaGeral();
   renderizarResumoPedido();
 
-  // Card enxuto: só o que a lista pediu (nome, especificações, marca indicada) + quantidade + Quero comprar/Já tenho.
+  // Card enxuto: só o que a lista pediu (nome, especificações, marca indicada) + link de ajuda + quantidade + Quero comprar/Já tenho.
   // Sem personalização por item: cor, marca, estampa ou modelo não especificados ficam a critério da equipe.
   grid.innerHTML = estado.rascunho.itens.map(it => {
     const detalhes = detalhesItem(it);
     const marcaSugerida = (it.marcaSugerida || '').trim();
+    const busca = encodeURIComponent(['material escolar', it.nome, detalhes].filter(Boolean).join(' '));
     return `
     <div class="item-card ${it.incluso ? '' : 'excluido'}" data-id="${it.id}">
       <div class="item-info">
@@ -1147,6 +1134,7 @@ function renderizarResultado() {
         ${detalhes ? `<div class="obs">${esc(detalhes)}</div>` : ''}
         ${marcaSugerida ? `<p class="marca-sugerida">Marca indicada na lista: <strong>${esc(marcaSugerida)}</strong></p>` : ''}
         ${it.confianca === 'baixa' ? `<div class="obs"><strong>Confira a leitura.</strong>${it.trechoDuvidoso ? ' ' + esc(it.trechoDuvidoso) : ''}</div>` : ''}
+        <a href="https://www.google.com/search?tbm=isch&q=${busca}" target="_blank" rel="noopener" class="item-img-buscar">O que é este item?</a>
       </div>
       <div class="item-controls">
         <div class="qty-control">
@@ -1240,7 +1228,7 @@ function linhaItem(x) {
 function gerarBlocoLista(lista, numero) {
   const m    = lista.metadados;
   const a    = lista.aluno;
-  const pref = PREFERENCIAS_GERAL.find(p => p.id === lista.preferenciaGeral) || PREFERENCIAS_GERAL[0];
+  const pref = PREFERENCIAS_GERAL[0]; // critério fixo na volta às aulas: Mais econômico
   const inclusos = lista.itens.filter(x => x.incluso);
 
   const tituloPartes = [`*Lista ${numero}`];
