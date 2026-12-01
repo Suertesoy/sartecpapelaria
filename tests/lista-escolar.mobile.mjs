@@ -507,6 +507,23 @@ export async function faseMobile(ctx) {
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
   });
+
+  await teste('B19 limite de análises (429 do Firewall): mensagem clara, botão reativado, falha registrada sem dados pessoais', async () => {
+    const s = await abrir(browser, base, { viewport: { width: 390, height: 844 }, mobile: true });
+    const { page } = s;
+    await page.route('**/api/analisar-lista', r => r.fulfill({ status: 429, contentType: 'text/plain', body: 'Too Many Requests' }));
+    await preencherResponsavel(page);
+    await page.setInputFiles('#arquivo', [fixture('lim.png', 3000)]);
+    await page.click('#btn-analisar');
+    await page.waitForSelector('#lista-erro:not([style*="none"])');
+    ok((await page.locator('#lista-erro').innerText()).includes('Aguarde alguns minutos'), 'mensagem compreensível');
+    ok(await page.locator('#estado-upload').evaluate(e => e.classList.contains('ativo')), 'volta ao envio');
+    ok(!(await page.locator('#btn-analisar').isDisabled()), 'pode tentar de novo');
+    const falha = s.eventos.find(e => e.nome === 'school_list_analysis_failed');
+    igual(falha && falha.dados.error_type, 'limite_temporario', 'tipo da falha');
+    igual(s.erros, [], 'erros de JS');
+    await s.ctx.close();
+  });
 }
 
 const ITENS_COM_MARCA = 4; // Tilibra, Faber-Castell, BIC, UHU (ver fixtures de ITENS no e2e)

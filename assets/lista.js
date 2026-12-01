@@ -700,6 +700,15 @@ async function iniciarAnalise(arquivos) {
       registrarFalha('arquivo_grande_demais');
       return;
     }
+    if (resposta.status === 429) {
+      // Limite de análises por acesso (Firewall da Vercel): resposta pode não ser JSON
+      clearInterval(interval);
+      reativarBtn();
+      trocarEstado('estado-upload');
+      mostrarErro('Recebemos muitas análises deste acesso em pouco tempo. Aguarde alguns minutos e tente de novo. Se preferir, envie a lista pelo WhatsApp.');
+      registrarFalha('limite_temporario');
+      return;
+    }
     const dados = await resposta.json();
 
     clearInterval(interval);

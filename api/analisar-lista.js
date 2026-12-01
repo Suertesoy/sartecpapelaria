@@ -236,9 +236,25 @@ export async function limparTemporariosAntigos(base = os.tmpdir(), agora = Date.
   return removidas;
 }
 
+// ---------- Mesma origem ----------
+// Sem estado, vale em produção: a análise só aceita chamadas feitas pelas páginas do próprio site
+// (Origin, ou Referer na falta dele, com o mesmo host da requisição). Impede que outros sites usem a
+// API pelo navegador dos visitantes. NÃO substitui limite de requisições: um script pode forjar
+// cabeçalhos. O limite por IP fica na regra de rate limiting do Firewall da Vercel (README).
+export function mesmaOrigem(headers = {}) {
+  const host = String(headers['x-forwarded-host'] || headers.host || '').split(',')[0].trim().toLowerCase();
+  const origem = headers.origin || headers.referer || '';
+  if (!host || !origem || origem === 'null') return false;
+  try { return new URL(origem).host.toLowerCase() === host; } catch { return false; }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Método não permitido.' });
+  }
+
+  if (!mesmaOrigem(req.headers)) {
+    return res.status(403).json({ ok: false, error: 'Não foi possível validar o envio. Atualize a página do site e tente novamente.' });
   }
 
   if (!process.env.ANTHROPIC_API_KEY) {

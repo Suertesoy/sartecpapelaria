@@ -31,7 +31,7 @@ const ia = http.createServer((req, res) => {
 await new Promise(r => ia.listen(0, '127.0.0.1', r));
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${ia.address().port}`;
 
-const { default: handler, limparTemporariosAntigos } = await import('../api/analisar-lista.js');
+const { default: handler, limparTemporariosAntigos, mesmaOrigem } = await import('../api/analisar-lista.js');
 
 // ---------- Servidor com os auxiliares de resposta da Vercel ----------
 const site = http.createServer((req, res) => {
@@ -43,10 +43,10 @@ await new Promise(r => site.listen(0, '127.0.0.1', r));
 const URL_API = `http://127.0.0.1:${site.address().port}/`;
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-async function enviar(arquivos) {
+async function enviar(arquivos, cabecalhos = { origin: URL_API.slice(0, -1) }) {
   const fd = new FormData();
   for (const [nome, buf, tipo] of arquivos) fd.append('arquivo', new Blob([buf], { type: tipo }), nome);
-  const r = await fetch(URL_API, { method: 'POST', body: fd });
+  const r = await fetch(URL_API, { method: 'POST', body: fd, headers: cabecalhos });
   return { status: r.status, corpo: await r.json().catch(() => null) };
 }
 const sobras = () => fs.readdirSync(TMP).filter(n => n.startsWith('sartec-lista-'));
@@ -101,4 +101,22 @@ test('sobras de execução interrompida (timeout): varridas só depois de 5 minu
   assert.ok(fs.existsSync(recente), 'pasta em uso preservada');
   assert.ok(fs.existsSync(outra), 'arquivos de terceiros preservados');
   fs.rmSync(recente, { recursive: true }); fs.rmSync(outra, { recursive: true });
+});
+
+test('mesma origem: aceita o próprio site (Origin ou Referer) e recusa os demais', () => {
+  assert.equal(mesmaOrigem({ host: 'www.sartecpapelaria.com.br', origin: 'https://www.sartecpapelaria.com.br' }), true);
+  assert.equal(mesmaOrigem({ host: 'sartec-abc.vercel.app', referer: 'https://sartec-abc.vercel.app/lista-escolar.html' }), true, 'prévia da Vercel');
+  assert.equal(mesmaOrigem({ host: 'x', 'x-forwarded-host': 'www.sartecpapelaria.com.br', origin: 'https://www.sartecpapelaria.com.br' }), true, 'host repassado pelo proxy');
+  assert.equal(mesmaOrigem({ host: 'www.sartecpapelaria.com.br', origin: 'https://outro-site.com' }), false);
+  assert.equal(mesmaOrigem({ host: 'www.sartecpapelaria.com.br' }), false, 'sem Origin nem Referer');
+  assert.equal(mesmaOrigem({ host: 'www.sartecpapelaria.com.br', origin: 'null' }), false);
+});
+
+test('outra origem: 403 antes de gravar qualquer arquivo e sem chamar a IA', async () => {
+  pastasDuranteIA = 'nao-chamada';
+  const r = await enviar([['lista.png', PNG, 'image/png']], { origin: 'https://outro-site.com' });
+  assert.equal(r.status, 403);
+  assert.match(r.corpo.error, /Atualize a página/);
+  assert.equal(pastasDuranteIA, 'nao-chamada', 'IA não foi chamada');
+  assert.deepEqual(sobras(), []);
 });
