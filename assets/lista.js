@@ -120,19 +120,31 @@ function esc(str) {
 
 // =============== PERSISTÊNCIA LOCAL ===============
 const LS_KEY = 'sartec_lista_progress';
+// O pedido em andamento (com nomes e WhatsApp) fica só neste navegador e expira 7 dias depois da
+// última alteração. Abrir a página sem mudar nada não renova o prazo.
+const VALIDADE_RASCUNHO_MS = 7 * 24 * 60 * 60 * 1000;
+let conteudoSalvo = null; // último conteúdo gravado (sem a data), para não renovar o prazo à toa
+
+function conteudoProgresso() {
+  return JSON.stringify({
+    v: 1,
+    nextListNum,
+    nome: estado.nome,
+    whatsapp: estado.whatsapp,
+    modoNovaLista: estado.modoNovaLista,
+    listas: estado.listas,
+    rascunho: estado.rascunho,
+  });
+}
 
 function salvarProgresso() {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify({
-      v: 1,
-      ts: Date.now(),
-      nextListNum,
-      nome: estado.nome,
-      whatsapp: estado.whatsapp,
-      modoNovaLista: estado.modoNovaLista,
-      listas: estado.listas,
-      rascunho: estado.rascunho,
-    }));
+    const conteudo = conteudoProgresso();
+    if (conteudo === conteudoSalvo) return; // nada mudou
+    const snap = JSON.parse(conteudo);
+    snap.ts = Date.now();
+    localStorage.setItem(LS_KEY, JSON.stringify(snap));
+    conteudoSalvo = conteudo;
   } catch (_) {}
 }
 
@@ -141,15 +153,27 @@ function restaurarProgresso() {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return false;
     const snap = JSON.parse(raw);
-    if (!snap || snap.v !== 1) return false;
+    if (!snap || snap.v !== 1) { limparProgresso(); return false; } // formato desconhecido: não guarda
+    const agora = Date.now();
+    const ts = Number(snap.ts);
+    if (!Number.isFinite(ts) || ts <= 0 || ts > agora + 24 * 60 * 60 * 1000) {
+      // Rascunho sem data válida (versões antigas): o prazo de 7 dias começa agora
+      snap.ts = agora;
+      localStorage.setItem(LS_KEY, JSON.stringify(snap));
+    } else if (agora - ts > VALIDADE_RASCUNHO_MS) {
+      limparProgresso();
+      return false;
+    }
     nextListNum          = snap.nextListNum || 1;
     estado.nome          = snap.nome || '';
     estado.whatsapp      = snap.whatsapp || '';
     estado.modoNovaLista = !!snap.modoNovaLista;
     estado.listas        = (Array.isArray(snap.listas) ? snap.listas : []).map(semPersonalizacaoPorItem);
     estado.rascunho      = snap.rascunho ? semPersonalizacaoPorItem(snap.rascunho) : rascunhoVazio();
+    conteudoSalvo        = conteudoProgresso(); // reabrir sem mudanças não renova o prazo
     return true;
   } catch (_) {
+    limparProgresso(); // conteúdo corrompido: descarta
     return false;
   }
 }
@@ -169,6 +193,7 @@ function semPersonalizacaoPorItem(lista) {
 }
 
 function limparProgresso() {
+  conteudoSalvo = null;
   try { localStorage.removeItem(LS_KEY); } catch (_) {}
 }
 

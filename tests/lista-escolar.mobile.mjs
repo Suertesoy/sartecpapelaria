@@ -524,6 +524,62 @@ export async function faseMobile(ctx) {
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
   });
+
+  await teste('B20 rascunho expira 7 dias após a última alteração; reabrir não renova; sem data começa agora; inválido é apagado', async () => {
+    const s = await abrir(browser, base, { viewport: { width: 390, height: 844 }, mobile: true });
+    const { page } = s;
+    page.on('dialog', d => d.accept()); // aviso de saída (beforeunload) ao recarregar com pedido em andamento
+    const DIA = 24 * 60 * 60 * 1000;
+    const snap = (ts) => ({
+      v: 1, ...(ts === undefined ? {} : { ts }), nextListNum: 2, nome: 'Responsavel Ficticio', whatsapp: '(12) 90000-0000', modoNovaLista: false, listas: [],
+      rascunho: { num: 1, id: 'lista_1_1', arquivoNome: '', metadados: { escola: '', anoSerie: '', segmento: '', anoLetivo: '' },
+        aluno: { nome: 'Crianca Ficticia', preferenciaCor: '', observacoes: '' }, preferenciaGeral: 'economico',
+        itens: [{ id: 'a', nome: 'Caderno', qty: 2, qtyLida: 2, obs: '', marcaSugerida: '', incluso: true }] },
+    });
+    const preparar = async (valor) => {
+      await page.evaluate((v) => v === null ? localStorage.removeItem('sartec_lista_progress') : localStorage.setItem('sartec_lista_progress', typeof v === 'string' ? v : JSON.stringify(v)), valor);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#form-upload', { state: 'attached' }); // oculto quando o rascunho abre na revisão
+      await page.waitForTimeout(250);
+    };
+    const salvo = () => page.evaluate(() => localStorage.getItem('sartec_lista_progress'));
+    const naRevisao = () => page.locator('#estado-resultado').evaluate(e => e.classList.contains('ativo'));
+
+    // 1. expirado (8 dias): não restaura e apaga
+    await preparar(snap(Date.now() - 8 * DIA));
+    ok(!(await naRevisao()), 'expirado não volta à revisão');
+    igual(await salvo(), null, 'expirado apagado do navegador');
+    igual(await page.locator('#nome').inputValue(), '', 'nenhum dado pessoal restaurado');
+
+    // 2. dentro do prazo (6 dias): restaura e NÃO renova só por abrir
+    const seisDias = Date.now() - 6 * DIA;
+    await preparar(snap(seisDias));
+    ok(await naRevisao(), 'restaurado dentro do prazo');
+    igual(JSON.parse(await salvo()).ts, seisDias, 'abrir sem mudar nada não renova o prazo');
+    // ...e uma alteração real renova
+    await page.locator('.item-card [data-acao="mais"]').first().click();
+    await page.waitForTimeout(100);
+    ok(Date.now() - JSON.parse(await salvo()).ts < 60 * 1000, 'alteração renova o prazo');
+
+    // 3. rascunho antigo sem data: o prazo começa agora
+    await preparar(snap(undefined));
+    ok(await naRevisao(), 'restaurado');
+    ok(Date.now() - JSON.parse(await salvo()).ts < 60 * 1000, 'data definida agora');
+
+    // 4. formato desconhecido ou corrompido: apagado
+    await preparar({ v: 99, nome: 'X' });
+    igual(await salvo(), null, 'versão desconhecida apagada');
+    await preparar('{corrompido');
+    igual(await salvo(), null, 'conteúdo corrompido apagado');
+
+    // 5. descarte pelo usuário continua disponível
+    await preparar(snap(Date.now()));
+    ok(await page.locator('#pedido-salvo-banner').isVisible(), 'banner de pedido restaurado');
+    ok((await page.locator('#pedido-salvo-banner').innerText()).includes('7 dias'), 'prazo informado');
+    ok(await page.locator('#btn-limpar-salvo').isVisible(), 'botão "Limpar pedido" no banner');
+    igual(s.erros, [], 'erros de JS');
+    await s.ctx.close();
+  });
 }
 
 const ITENS_COM_MARCA = 4; // Tilibra, Faber-Castell, BIC, UHU (ver fixtures de ITENS no e2e)
