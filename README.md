@@ -34,6 +34,13 @@ CRM inalterado (mesmos rótulos); só sumiu a sub-linha `   Preferência: …` p
   teria o seu e o limite não valeria.
 - **Teto de gasto (recomendado, externo):** limite mensal de gasto do workspace no Console da Anthropic.
 
+## Fontes
+
+Archivo, Source Sans 3 e Caveat (SIL Open Font License 1.1, textos em `assets/fonts/OFL-*.txt`) ficam em
+`assets/fonts/` com `assets/fonts.css` (cópia fiel do CSS oficial do Google Fonts: mesmos pesos, `unicode-range` e
+`font-display: swap`). Nenhuma página acessa servidores do Google para fontes. Comparação de capturas antes/depois
+nas 6 páginas (desktop e mobile): texto idêntico.
+
 ## Arquivos enviados para análise
 
 Gravados pelo `formidable` numa pasta própria por requisição em `/tmp` da instância. Apagados logo depois de
