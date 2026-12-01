@@ -305,9 +305,6 @@ async function rodar() {
     await page.click('#btn-analisar');
     await page.waitForSelector('#estado-resultado.ativo');
     await page.locator('.item-card .item-choice-option[data-acao="excluir"]').first().click();
-    await page.locator('.marca-preferencia-toggle').first().click();
-    await page.locator('.marca-preferencia-input').first().fill(PII.marca);
-    await page.locator('.marca-preferencia-input').first().press('Tab');
     await page.click('.preferencia-option[data-pref="qualidade"]');
     // 1ª tentativa sem nome da criança: bloqueada pela validação
     await page.click('#btn-enviar');
@@ -323,7 +320,7 @@ async function rodar() {
 
     const esperado = {
       $pageview: 1, school_list_upload_file_selected: 1, school_list_form_attempt: 1, school_list_analysis_started: 1,
-      school_list_analysis_completed: 1, school_list_item_toggle: 1, school_list_item_preference_change: 1,
+      school_list_analysis_completed: 1, school_list_item_toggle: 1,
       school_list_budget_preference_change: 1, school_list_send_blocked: 1, school_list_submit_whatsapp: 1,
       school_list_success_view: 1, whatsapp_click: 1,
     };

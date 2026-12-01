@@ -892,10 +892,6 @@ section { padding: 64px 0; }
 }
 /* Fade content; the choice toggle stays crisp for easy re-activation */
 .item-card.excluido .item-info,
-.item-card.excluido .marca-sugerida,
-.item-card.excluido .marca-preferencia-toggle,
-.item-card.excluido .marca-preferencia-wrap,
-.item-card.excluido .item-img-buscar,
 .item-card.excluido .qty-control {
   opacity: 0.42;
 }
@@ -952,7 +948,7 @@ section { padding: 64px 0; }
   border-color: #FECACA;
 }
 
-/* Toggle duplo: Quero comprar / Não quero */
+/* Toggle duplo: Quero comprar / Já tenho */
 .item-choice-toggle {
   display: flex;
   border-radius: 8px;
@@ -1709,21 +1705,6 @@ section { padding: 64px 0; }
   .banner-implantacao { padding: 8px 0; font-size: .79rem; }
   .banner-implantacao .container { align-items: flex-start; justify-content: flex-start; }
   .banner-implantacao-ico { margin-top: 2px; }
-}
-
-/* Link "O que é este item?" nos cards da lista */
-.item-img-buscar {
-  display: inline-block;
-  margin-bottom: 4px;
-  font-size: .78rem;
-  color: var(--azul-claro);
-  text-decoration: none;
-  font-weight: 500;
-  transition: color .15s;
-}
-.item-img-buscar:hover {
-  color: var(--azul);
-  text-decoration: underline;
 }
 
 /* ======================== LISTA ESCOLAR GRID ======================== */
@@ -2694,48 +2675,16 @@ section { padding: 64px 0; }
 }
 .preferencia-option.ativo strong { color: var(--azul); }
 
-/* ======================== MARCA / PREFERÊNCIA POR ITEM ======================== */
+/* ======================== MARCA INDICADA NA LISTA (por item) ======================== */
 .marca-sugerida {
-  font-size: .75rem;
+  font-size: .78rem;
   color: var(--texto-suave);
-  margin: 0;
+  margin: 2px 0 0;
   line-height: 1.4;
 }
 .marca-sugerida strong {
   color: var(--texto);
   font-weight: 600;
-}
-.marca-preferencia-toggle {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: .75rem;
-  color: var(--azul-claro);
-  cursor: pointer;
-  text-align: left;
-  font-family: inherit;
-  transition: color .15s;
-  line-height: 1.4;
-}
-.marca-preferencia-toggle:hover {
-  color: var(--azul);
-  text-decoration: underline;
-}
-.marca-preferencia-wrap { margin-top: 4px; }
-.marca-preferencia-input {
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--cinza-borda);
-  border-radius: 8px;
-  font-size: .82rem;
-  background: white;
-  color: var(--texto);
-  font-family: inherit;
-  transition: border-color .15s;
-}
-.marca-preferencia-input:focus {
-  outline: 2px solid var(--azul);
-  border-color: transparent;
 }
 
 /* ======================== LISTA ESCOLAR — MOBILE FIXES ======================== */
@@ -4125,8 +4074,6 @@ body.le-modal-aberto { overflow: hidden; }
 .le-depois-mob { display: none; }
 .campo-opcional { font-weight: 400; color: var(--texto-suave); }
 
-/* Cards dos itens: no desktop o grupo some do layout e os filhos ficam exatamente onde estavam */
-.item-extras { display: contents; }
 .preferencia-option strong span { font-size: inherit; color: inherit; line-height: inherit; }
 
 /* "Depois do envio": mesmos valores que eram inline */
@@ -4308,11 +4255,6 @@ body.le-modal-aberto { overflow: hidden; }
   .itens-grid { gap: 8px; }
   .item-card { padding: 10px 10px 12px; gap: 6px; }
   .item-card h4 { font-size: 1rem; }
-  .item-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
-  .marca-preferencia-toggle { order: 1; display: inline-flex; align-items: center; min-height: 32px; font-size: .8rem; font-weight: 600; color: var(--azul); }
-  .item-img-buscar { order: 2; display: inline-flex; align-items: center; min-height: 32px; margin: 0; font-size: .78rem; font-weight: 400; color: var(--texto-suave); text-decoration: underline; }
-  .marca-preferencia-wrap { order: 3; flex-basis: 100%; margin: 0 0 4px; }
-  .marca-preferencia-input { padding: 10px 12px; }
   .item-controls { flex-wrap: wrap; row-gap: 8px; gap: 6px; }
   .qty-control { gap: 6px; padding: 3px; }
   .qty-btn { width: 30px; height: 30px; }

@@ -518,19 +518,6 @@ function initHomeListPreview() {
   const itemsArea   = document.getElementById('hlp-items-area');
   const footerEl    = document.getElementById('hlp-footer');
 
-  const addPref0    = document.getElementById('hlp-add-pref-0');
-  const addPref1    = document.getElementById('hlp-add-pref-1');
-  const addPref2    = document.getElementById('hlp-add-pref-2');
-  const typing0     = document.getElementById('hlp-typing-0');
-  const typing1     = document.getElementById('hlp-typing-1');
-  const typing2     = document.getElementById('hlp-typing-2');
-  const typingText0 = document.getElementById('hlp-typing-text-0');
-  const typingText1 = document.getElementById('hlp-typing-text-1');
-  const typingText2 = document.getElementById('hlp-typing-text-2');
-  const chip0       = document.getElementById('hlp-chip-0');
-  const chip1       = document.getElementById('hlp-chip-1');
-  const chip2       = document.getElementById('hlp-chip-2');
-
   const qty3        = document.getElementById('hlp-qty-3');
   const inc4        = document.getElementById('hlp-inc-4');
   const exc4        = document.getElementById('hlp-exc-4');
@@ -556,13 +543,6 @@ function initHomeListPreview() {
     setTimeout(cb, 180);
   }
 
-  function showChipEl(chipEl) {
-    if (!chipEl) return;
-    chipEl.style.display = 'inline-block';
-    chipEl.offsetHeight;
-    chipEl.classList.add('hlp-chip-visible');
-  }
-
   function stepQtyFast(el, target, gap, cycleId, cb) {
     if (!el) { if (cb) cb(); return; }
     const current = parseInt(el.textContent, 10);
@@ -577,41 +557,6 @@ function initHomeListPreview() {
       if (cycleId !== activeCycle) return;
       stepQtyFast(el, target, gap, cycleId, cb);
     }, gap);
-  }
-
-  function typeText(cycleId, el, text, delay, cb) {
-    if (!el) { if (cb) cb(); return; }
-    let i = 0;
-    function next() {
-      if (cycleId !== activeCycle) return;
-      if (i >= text.length) { if (cb) cb(); return; }
-      el.textContent += text[i++];
-      setTimeout(next, delay);
-    }
-    next();
-  }
-
-  function doPref(cycleId, cardId, addBtn, typingRow, typingTxt, chip, value, cb) {
-    activate(cardId);
-    setTimeout(() => {
-      if (cycleId !== activeCycle) return;
-      clickFx(addBtn, () => {
-        if (cycleId !== activeCycle) return;
-        if (addBtn)     addBtn.style.display     = 'none';
-        if (typingRow)  typingRow.style.display  = 'flex';
-        typeText(cycleId, typingTxt, value, 82, () => {
-          setTimeout(() => {
-            if (cycleId !== activeCycle) return;
-            if (typingRow) typingRow.style.display = 'none';
-            showChipEl(chip);
-            const card = document.getElementById(cardId);
-            if (card) card.classList.add('hlp-pref-done');
-            clearActive();
-            if (cb) cb();
-          }, 280);
-        });
-      });
-    }, 260);
   }
 
   function reset() {
@@ -629,15 +574,7 @@ function initHomeListPreview() {
       analisarBtn.style.display = '';
     }
     if (analysisRow) analysisRow.style.display = '';
-    allCards.forEach(c => c.classList.remove('hlp-card-in', 'hlp-is-active', 'hlp-excluido', 'hlp-pref-done'));
-    [[addPref0, typing0, typingText0, chip0],
-     [addPref1, typing1, typingText1, chip1],
-     [addPref2, typing2, typingText2, chip2]].forEach(([btn, row, txt, ch]) => {
-      if (btn) btn.style.display  = '';
-      if (row) row.style.display  = 'none';
-      if (txt) txt.textContent    = '';
-      if (ch)  { ch.classList.remove('hlp-chip-visible'); ch.style.display = 'none'; }
-    });
+    allCards.forEach(c => c.classList.remove('hlp-card-in', 'hlp-is-active', 'hlp-excluido'));
     if (qty3)    qty3.textContent = '8';
     if (inc4)    inc4.classList.add('hlp-ativo');
     if (exc4)    exc4.classList.remove('hlp-ativo');
@@ -687,28 +624,13 @@ function initHomeListPreview() {
             cascadeCards(cycleId, () => {
               if (cycleId !== activeCycle) return;
 
-              // Fase 4a — Caderno: digitar "capa simples"
-              setTimeout(() => {
-                if (cycleId !== activeCycle) return;
-                doPref(cycleId, 'hlpc-0', addPref0, typing0, typingText0, chip0, 'capa simples', () => {
-
-                  // Fase 4b — Lápis de cor: digitar "Faber-Castell"
-                  setTimeout(() => {
-                    if (cycleId !== activeCycle) return;
-                    doPref(cycleId, 'hlpc-1', addPref1, typing1, typingText1, chip1, 'Faber-Castell', () => {
-
-                      // Fase 4c — Pasta polionda: digitar "amarela"
-                      setTimeout(() => {
-                        if (cycleId !== activeCycle) return;
-                        doPref(cycleId, 'hlpc-2', addPref2, typing2, typingText2, chip2, 'amarela', () => {
-
-                          // Fase 4d — Lápis grafite: 8 → 3
+              // Fase 4 — Lápis grafite: 8 → 3 (sem personalização por item; as especificações já vêm da lista)
                           setTimeout(() => {
                             if (cycleId !== activeCycle) return;
                             activate('hlpc-3');
                             stepQtyFast(qty3, 3, 110, cycleId, () => {
 
-                              // Fase 5 — Tesoura: Não quero (vermelho)
+                              // Fase 5 — Tesoura: Já tenho
                               setTimeout(() => {
                                 if (cycleId !== activeCycle) return;
                                 clearActive();
@@ -773,13 +695,7 @@ function initHomeListPreview() {
                                 }, 360);
                               }, 230);
                             });
-                          }, 230);
-                        });
-                      }, 180);
-                    });
-                  }, 180);
-                });
-              }, 220);
+                          }, 450);
             });
 
           }, 900);

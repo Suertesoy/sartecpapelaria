@@ -158,7 +158,7 @@ export async function faseMobile(ctx) {
     const rotulos = await page.locator('#bloco-aluno label').evaluateAll(ls => ls.map(l => l.innerText.replace(/\s+/g, ' ').trim()));
     ok(rotulos[0].startsWith('Nome'), 'rótulo nome: ' + rotulos[0]);
     ok(rotulos[1].startsWith('O que ela gosta?'), 'rótulo gosto: ' + rotulos[1]);
-    ok(rotulos[1].includes('qualquer cor'), 'ajuda curta');
+    ok(rotulos[1].includes('Opcional'), 'preferência geral opcional');
     ok(rotulos[2].includes('Alguma observação?') && rotulos[2].includes('Opcional'), 'obs opcional');
     const opts = await page.locator('.preferencia-option').evaluateAll(bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim()));
     igual(opts, ['Mais econômico Priorizar menor preço', 'Melhor custo-benefício Equilíbrio entre preço e qualidade', 'Seguir sugestões da escola Priorizar marcas sugeridas', 'Maior qualidade Priorizar marcas melhores'], 'linhas de critério');
@@ -179,27 +179,26 @@ export async function faseMobile(ctx) {
     await s.ctx.close();
   });
 
-  await teste('B5 cards: sem "não informada"; marca sugerida só quando existe; "O que é este item?" preservado', async () => {
+  await teste('B5 cards: só nome, especificações, marca indicada, quantidade e Quero comprar/Já tenho', async () => {
     const s = await abrir(browser, base, { viewport: { width: 390, height: 844 }, mobile: true });
     const { page } = s;
     await ateResultado(s);
     const textoGrid = await page.locator('#itens-grid').innerText();
     ok(!/não informada/i.test(textoGrid), 'texto negativo ainda aparece');
     const comMarca = await page.locator('.item-card .marca-sugerida').count();
-    igual(comMarca, ITENS_COM_MARCA, 'cards com marca sugerida');
-    ok((await page.locator('.item-card .marca-sugerida').first().innerText()).includes('Tilibra'), 'marca existente aparece');
-    igual(await page.locator('.item-card .item-img-buscar').count(), 8, 'link "O que é este item?" em todos');
-    igual(await page.locator('.item-card .marca-preferencia-toggle').first().innerText(), '+ adicionar marca/preferência', 'ação opcional mantida');
-    // continua funcionando: preferência por item + quantidade + inclusão
-    await page.locator('.item-card .marca-preferencia-toggle').first().click();
-    await page.locator('.item-card .marca-preferencia-input').first().fill('Faber-Castell');
-    igual(await page.evaluate(() => estado.rascunho.itens[0].preferenciaCliente), 'Faber-Castell', 'preferência por item');
+    igual(comMarca, ITENS_COM_MARCA, 'cards com marca indicada');
+    ok((await page.locator('.item-card .marca-sugerida').first().innerText()).includes('Tilibra'), 'marca indicada na lista aparece');
+    // sem personalização individual: nenhum campo, link ou seletor extra no card
+    igual(await page.locator('.item-card input, .item-card select, .item-card textarea, .item-card a').count(), 0, 'sem campos/links no card');
+    igual(await page.locator('.item-card .marca-preferencia-toggle, .item-card .item-img-buscar').count(), 0, 'personalização removida');
+    igual(await page.locator('.item-card').first().locator('button').allInnerTexts(), ['−', '+', 'Quero comprar', 'Já tenho'], 'controles do card');
     await page.locator('.item-card [data-acao="mais"]').first().click();
     igual(await page.evaluate(() => estado.rascunho.itens[0].qty), 5, 'quantidade');
     await page.locator('.item-card [data-acao="excluir"]').first().click();
-    igual(await page.locator('#counter-tem').innerText(), '1 não quero', 'contador');
+    igual(await page.locator('.item-card [data-acao="excluir"]').first().getAttribute('aria-pressed'), 'true', 'aria-pressed Já tenho');
+    igual(await page.locator('#counter-tem').innerText(), '1 já tenho', 'contador');
     igual(await page.locator('#le-barra-itens').innerText(), '7 itens', 'barra compacta acompanha');
-    igual(await page.locator('#btn-marcar-todos-tem').innerText(), 'Marcar todos como "Não quero"', 'rótulo do "marcar todos" (ainda há inclusos)');
+    igual(await page.locator('#btn-marcar-todos-tem').innerText(), 'Marcar todos como "Já tenho"', 'rótulo do "marcar todos" (ainda há inclusos)');
     await page.click('#btn-marcar-todos-tem');
     igual(await page.locator('#btn-marcar-todos-tem').innerText(), 'Marcar todos como "Quero comprar"', 'rótulo sincronizado');
     igual(await page.locator('#le-barra-itens').innerText(), '0 itens', 'barra com 0');
@@ -212,7 +211,7 @@ export async function faseMobile(ctx) {
     await ateResultado(s);
     ok(await page.locator('.le-guia-corpo').isHidden(), 'texto longo escondido');
     igual(await page.locator('.le-guia-mob-titulo').innerText(), 'Só ajuste o que precisar.', 'título curto');
-    igual(await page.locator('.le-chips li').allInnerTexts(), ['Quantidade', 'Tirar o que já tem', 'Marca ou preferência'], 'chips');
+    igual(await page.locator('.le-chips li').allInnerTexts(), ['Quero comprar', 'Já tenho', 'Quantidade'], 'chips');
     ok(await page.locator('.le-guia-mascote').isVisible(), 'Azul visível');
     const h = await page.locator('.le-guia').evaluate(e => Math.round(e.getBoundingClientRect().height));
     console.log('       altura do guia (390px):', h);
@@ -417,9 +416,6 @@ export async function faseMobile(ctx) {
     await page.fill('#aluno-nome', 'Joaquim Silveira');
     await page.fill('#aluno-cor', 'verde-limão');
     await page.fill('#aluno-obs', 'alergia a lápis XPTO');
-    await page.locator('.item-card .marca-preferencia-toggle').first().click();
-    await page.locator('.item-card .marca-preferencia-input').first().fill('marca-confidencial');
-    await page.waitForTimeout(100); // o toggle devolve o foco ao campo via setTimeout(0)
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await page.waitForTimeout(100);
     await page.click('#btn-continuar');
@@ -428,7 +424,90 @@ export async function faseMobile(ctx) {
     ok(nomes.includes('school_list_continue_to_send'), 'evento novo da barra');
     ok(nomes.includes('school_list_upload_file_selected') && nomes.includes('school_list_analysis_completed'), 'eventos atuais preservados');
     const bruto = JSON.stringify(s.eventos);
-    for (const proibido of ['Joaquim', 'Silveira', 'verde-limão', 'alergia', 'XPTO', 'marca-confidencial', 'Escola Secreta', 'Maria Teste', '12999998888', '99999-8888', 'b1.png', 'b2.png']) ok(!bruto.includes(proibido), `evento vazou "${proibido}"`);
+    for (const proibido of ['Joaquim', 'Silveira', 'verde-limão', 'alergia', 'XPTO', 'Escola Secreta', 'Maria Teste', '12999998888', '99999-8888', 'b1.png', 'b2.png']) ok(!bruto.includes(proibido), `evento vazou "${proibido}"`);
+    await s.ctx.close();
+  });
+
+  // ------------------------------------------------------------------
+  // Simplificação da triagem (volta às aulas): sem personalização por item
+  // ------------------------------------------------------------------
+  // Mesma regra do parser do painel do CRM (_sslParseLooseItems / _sslField, repo do agente):
+  // itens = linhas "Nx ..." de cada bloco "*Lista N · Nome*"; campos por rótulo.
+  const parserPainel = (msg) => msg.split(/(?=\*Lista\s+\d+[^\n*]*\*)/i).filter(b => /^\*Lista\s+\d+/i.test(b.trim())).map(b => {
+    const campo = (n) => { const m = b.match(new RegExp('\\*?' + n + '\\*?\\s*:\\*?\\s*([^\\n]+)', 'i')); return m ? m[1].trim() : ''; };
+    const itens = b.split('\n').map(l => l.trim()).map(l => l.match(/^[^\d]*(\d{1,3})\s*[xX]\s+(.+)/)).filter(Boolean).map(m => `${m[1]}x ${m[2]}`);
+    return { prefCor: campo('Preferência de cor'), obs: campo('Observações'), criterio: campo('Critério para o orçamento'), escola: campo('Escola'), itens };
+  });
+  const mensagem = async (page) => decodeURIComponent((await page.locator('#btn-enviar').getAttribute('href')).split('?text=')[1] || '');
+
+  for (const v of [{ w: 1440, h: 900, mobile: false }, { w: 390, h: 844, mobile: true }]) {
+    await teste(`B17 ${v.w}px: WhatsApp só com "Quero comprar", especificações preservadas, sem preferência por item, contrato do CRM`, async () => {
+      const s = await abrir(browser, base, { viewport: { width: v.w, height: v.h }, mobile: v.mobile });
+      const { page } = s;
+      await ateResultado(s);
+      // preferência geral opcional: envio sem ela não é bloqueado e nada é inventado
+      await page.fill('#aluno-nome', 'Aluno Ficticio');
+      await page.locator('.item-card [data-acao="excluir"]').nth(6).click(); // Tesoura → Já tenho
+      await page.locator('.item-card [data-acao="mais"]').nth(1).click();    // Lápis grafite 6 → 7
+      let msg = await mensagem(page);
+      ok(msg.includes('[SITE_LISTA_ESCOLAR]'), 'marcador do CRM');
+      ok(msg.includes('• 4x Caderno universitário 96 folhas (Capa dura)') && msg.includes('   Sugestão da escola: Tilibra'), 'especificação e marca da escola preservadas');
+      ok(msg.includes('• 1x Caixa de lápis de cor (24 cores)'), '24 cores preservado');
+      ok(msg.includes('• 7x Lápis grafite nº 2') && msg.includes('Quantidade ajustada no site. Leitura inicial: 6.'), 'quantidade ajustada');
+      ok(!msg.includes('Tesoura'), '"Já tenho" fora do orçamento');
+      ok(!/Preferência de cor|Observações:|\n {3}Preferência:/.test(msg), 'nenhuma preferência inventada/por item');
+      ok(msg.includes('Critério para o orçamento: Mais econômico'), 'critério geral preservado');
+      ok(msg.includes('opções econômicas disponíveis') && msg.includes('especificações da escola'), 'fechamento com a nova proposta');
+      // preferências gerais informadas seguem como referência da lista
+      await page.fill('#aluno-cor', 'azul');
+      await page.fill('#aluno-obs', 'sem personagens');
+      msg = await mensagem(page);
+      const [bloco] = parserPainel(msg);
+      igual([bloco.prefCor, bloco.obs, bloco.criterio, bloco.escola], ['azul', 'sem personagens', 'Mais econômico', 'Centro Educacional Azim'], 'campos lidos pelo painel');
+      igual(bloco.itens.length, 7, 'painel lê 7 itens (8 - 1 Já tenho)');
+      ok(bloco.itens.every(i => !/Preferência/.test(i)), 'sem preferência nos itens do painel');
+      await rolarPara(page, '#le-etapa-3', 'start');
+      await shot(page, v.w, '20-itens-simplificados');
+      if (v.w === 1440) await shot(page, v.w, '21-itens-simplificados-pagina', { fullPage: true });
+      // envio passa só com o nome (preferência geral opcional)
+      await page.fill('#aluno-cor', '');
+      await page.evaluate(() => { const b = document.getElementById('btn-enviar'); b.removeAttribute('target'); b.addEventListener('click', e => e.preventDefault(), true); });
+      await page.click('#btn-enviar', { force: true });
+      await page.waitForSelector('#estado-sucesso.ativo');
+      ok(!s.eventos.some(e => e.nome === 'school_list_send_blocked'), 'envio não bloqueado sem preferência de cor');
+      ok(s.eventos.some(e => e.nome === 'school_list_submit_whatsapp' && e.dados.items_included === 7 && e.dados.items_excluded === 1), 'evento de envio com contagens');
+      igual(s.erros, [], 'erros de JS');
+      await s.ctx.close();
+    });
+  }
+
+  await teste('B18 pedido salvo antes da mudança: preferência por item antiga é descartada; o resto é mantido', async () => {
+    const s = await abrir(browser, base, { viewport: { width: 390, height: 844 }, mobile: true });
+    const { page } = s;
+    const legado = {
+      v: 1, ts: Date.now(), nextListNum: 2, nome: 'Responsavel Ficticio', whatsapp: '(12) 90000-0000', modoNovaLista: false, listas: [],
+      rascunho: {
+        num: 1, id: 'lista_1_1', arquivoNome: '',
+        metadados: { escola: 'Escola Ficticia', anoSerie: '2º ano', segmento: '', anoLetivo: '2026' },
+        aluno: { nome: 'Crianca Ficticia', preferenciaCor: 'verde', observacoes: '' },
+        preferenciaGeral: 'custo_ben',
+        itens: [
+          { id: 'a', nome: 'Caderno brochura', qty: 3, qtyLida: 2, obs: 'Capa dura azul', marcaSugerida: '', incluso: true, preferenciaCliente: 'Marca Antiga Exigida' },
+          { id: 'b', nome: 'Régua 30 cm', qty: 1, qtyLida: 1, obs: '', marcaSugerida: '', incluso: false, preferenciaCliente: 'estampa X' },
+        ],
+      },
+    };
+    await page.evaluate((snap) => localStorage.setItem('sartec_lista_progress', JSON.stringify(snap)), legado);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#estado-resultado.ativo');
+    await page.waitForTimeout(200);
+    igual(await page.evaluate(() => estado.rascunho.itens.map(i => [i.qty, i.incluso, 'preferenciaCliente' in i])), [[3, true, false], [1, false, false]], 'quantidade e escolha mantidas, preferência por item descartada');
+    igual(await page.evaluate(() => [estado.rascunho.aluno.preferenciaCor, estado.rascunho.preferenciaGeral]), ['verde', 'custo_ben'], 'preferências gerais mantidas');
+    const msg = await mensagem(page);
+    ok(!msg.includes('Marca Antiga Exigida') && !msg.includes('estampa X'), 'personalização antiga não transmitida');
+    ok(msg.includes('• 3x Caderno brochura (Capa dura azul)') && msg.includes('Preferência de cor: verde') && msg.includes('Critério para o orçamento: Melhor custo-benefício'), 'especificação e preferências gerais transmitidas');
+    ok(!msg.includes('Régua'), '"Já tenho" fora');
+    igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
   });
 }
