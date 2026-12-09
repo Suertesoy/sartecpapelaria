@@ -29,6 +29,7 @@ const PH_TOKEN_FALSO = 'phc_teste_local_nao_existe_000000000000000';
 const PII = {
   responsavel: 'Mariana Sigilosa',
   whatsapp: '(12) 98877-6655',
+  cidade: 'Vilarejo Reservado',
   crianca: 'Joaquim Confidencial',
   cor: 'azulmarinhounico',
   obs: 'observacaoprivadaxyz',
@@ -37,7 +38,7 @@ const PII = {
   escola: 'Colegio Particular Sigiloso',
 };
 // telefone buscado completo (formatado e só dígitos): trechos curtos colidem com timestamps e IDs aleatórios
-const PII_BUSCA = [PII.responsavel, 'Sigilosa', PII.whatsapp, '98877-6655', '12988776655', '988776655', PII.crianca, 'Joaquim', PII.cor, PII.obs, PII.marca, 'lista-secreta', PII.escola, 'Sigiloso'];
+const PII_BUSCA = [PII.responsavel, 'Sigilosa', PII.whatsapp, '98877-6655', '12988776655', '988776655', PII.crianca, 'Joaquim', PII.cor, PII.obs, PII.marca, 'lista-secreta', PII.escola, 'Sigiloso', PII.cidade, 'Vilarejo'];
 
 const RESPOSTA_OK = {
   ok: true,
@@ -301,6 +302,7 @@ async function rodar() {
     await page.waitForSelector('#form-upload');
     await page.fill('#nome', PII.responsavel);
     await page.fill('#whatsapp', PII.whatsapp);
+    await page.fill('#cidade', PII.cidade);
     await page.setInputFiles('#arquivo', [ARQ_FIXTURE]);
     await page.click('#btn-analisar');
     await page.waitForSelector('#estado-resultado.ativo');
@@ -353,6 +355,7 @@ async function rodar() {
     const waAberto = s.externos.filter(u => u.startsWith('https://wa.me/')).pop() || '';
     ok(decodeURIComponent(waAberto).includes(PII.crianca) && decodeURIComponent(waAberto).includes(PII.responsavel), 'WhatsApp abre com a mensagem completa: ' + waAberto.slice(0, 120));
     ok(decodeURIComponent(waAberto).includes('[SITE_LISTA_ESCOLAR]'), 'marcador do CRM [SITE_LISTA_ESCOLAR] na mensagem');
+    ok(decodeURIComponent(waAberto).replace(/\+/g, ' ').includes(`*Cidade:* ${PII.cidade}`), 'cidade na mensagem do WhatsApp');
     const cliquesGA = s.ga.filter(h => h.en === 'click' && /wa.me/.test(h['ep.link_url'] || ''));
     ok(cliquesGA.every(h => !h['ep.link_url'].includes('?')), 'link_url do GA4 sem query: ' + cliquesGA.map(h => h['ep.link_url']).join(', '));
     for (const termo of ['Caderno universitário', 'cad_universitario', 'Tesoura']) {
@@ -374,6 +377,7 @@ async function rodar() {
     await irPara(s, baseNaoLocal, 'lista-escolar.html');
     await page.fill('#nome', PII.responsavel);
     await page.fill('#whatsapp', PII.whatsapp);
+    await page.fill('#cidade', PII.cidade);
     for (const [resposta, tipo] of casos) {
       s.resposta = resposta;
       await page.setInputFiles('#arquivo', [ARQ_FIXTURE]);
@@ -636,6 +640,7 @@ async function rodar() {
       igual(await page.evaluate(() => getComputedStyle(document.querySelector('.fab-wpp')).visibility), 'visible', 'FAB volta');
       await page.fill('#nome', PII.responsavel);
       await page.fill('#whatsapp', PII.whatsapp);
+      await page.fill('#cidade', PII.cidade);
       await page.setInputFiles('#arquivo', [ARQ_FIXTURE]);
       await page.tap('#btn-analisar');
       await page.waitForSelector('#estado-resultado.ativo');

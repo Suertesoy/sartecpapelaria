@@ -8,6 +8,7 @@
      node tests/lista-escolar.e2e.mjs upload   # só a Fase A (múltiplos arquivos)
      node tests/lista-escolar.e2e.mjs mobile   # só a Fase B (UX mobile + screenshots)
      node tests/lista-escolar.e2e.mjs payload  # fotos grandes: compressão, limite de envio, FAB
+     node tests/lista-escolar.e2e.mjs cidade   # Fase C: cidade do pedido, frete e mensagem
 
    Requer: Chrome instalado, `playwright` (em node_modules, fora do package.json) e `sharp` (devDependency).
    Screenshots e amostras vão para tests/screenshots/ (ignorado pelo git; SHOTS_DIR muda o destino).
@@ -123,6 +124,7 @@ async function abrir(browser, base, { viewport, mobile = false, resposta = RESPO
   });
   page.on('pageerror', e => sessao.erros.push(String(e)));
   await page.route(/googletagmanager|googleapis|gstatic|clarity/, r => r.abort());
+  await ctx.route(/\/\/(wa\.me|api\.whatsapp\.com)\//, r => r.abort()); // nenhum teste abre o WhatsApp da loja
   await page.route('**/api/analisar-lista', async (route) => {
     const corpo = route.request().postDataBuffer() || Buffer.alloc(0);
     const n = (corpo.toString('latin1').match(/name="arquivo"/g) || []).length;
@@ -138,6 +140,7 @@ async function abrir(browser, base, { viewport, mobile = false, resposta = RESPO
 async function preencherResponsavel(page) {
   await page.fill('#nome', 'Maria Teste');
   await page.fill('#whatsapp', '12999998888');
+  await page.fill('#cidade', 'Jacareí');
 }
 const titulo = (page) => page.locator('#arquivos-sel-titulo').innerText();
 const qtdItens = (page) => page.locator('#arquivos-sel-lista .arquivo-item').count();
@@ -457,6 +460,10 @@ if (alvo === 'tudo' || alvo === 'upload') await faseUpload(browser, base);
 if (alvo === 'tudo' || alvo === 'payload') {
   const { fasePayload } = await import('./lista-escolar.payload.mjs');
   await fasePayload({ browser, base, teste, igual, ok, abrir, preencherResponsavel, fixture, SHOTS, TMP });
+}
+if (alvo === 'tudo' || alvo === 'cidade') {
+  const { faseCidade } = await import('./lista-escolar.cidade.mjs');
+  await faseCidade({ browser, base, teste, igual, ok, abrir, preencherResponsavel, fixture, SHOTS });
 }
 if (alvo === 'tudo' || alvo === 'mobile') {
   try {

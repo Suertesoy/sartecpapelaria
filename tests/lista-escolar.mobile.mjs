@@ -500,6 +500,7 @@ export async function faseMobile(ctx) {
     await page.waitForTimeout(200);
     igual(await page.evaluate(() => estado.rascunho.itens.map(i => [i.qty, i.incluso, 'preferenciaCliente' in i])), [[3, true, false], [1, false, false]], 'quantidade e escolha mantidas, preferência por item descartada');
     igual(await page.evaluate(() => [estado.rascunho.aluno.preferenciaCor, estado.rascunho.preferenciaGeral]), ['verde', 'economico'], 'preferência de cor mantida; critério antigo vira Mais econômico');
+    await page.fill('#cidade-envio', 'Jacareí'); // rascunho sem cidade: só há link depois de informar
     const msg = await mensagem(page);
     ok(!msg.includes('Marca Antiga Exigida') && !msg.includes('estampa X'), 'personalização antiga não transmitida');
     ok(msg.includes('• 3x Caderno brochura (Capa dura azul)') && msg.includes('Preferência de cor: verde') && msg.includes('Critério para o orçamento: Mais econômico') && !msg.includes('custo-benefício'), 'especificação e preferências gerais transmitidas');

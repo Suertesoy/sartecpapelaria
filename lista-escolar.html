@@ -167,6 +167,13 @@
                 <input type="tel" id="whatsapp" name="whatsapp" required placeholder="(12) 99999-9999" />
                 <div class="hint">Vamos te chamar nesse número quando tiver o orçamento.</div>
               </div>
+              <div class="form-group">
+                <label for="cidade">Em qual cidade você está?</label>
+                <!-- Sem "required" nativo: o campo fica oculto em "nova lista" e a validação é a de lista.js -->
+                <input type="text" id="cidade" name="cidade" autocomplete="address-level2" maxlength="60" aria-required="true" />
+                <p class="aluno-campo-erro-msg" id="cidade-erro" hidden>Digite o nome da sua cidade.</p>
+                <p class="aviso-frete" id="cidade-frete" role="status"></p>
+              </div>
             </div>
 
             <div id="nova-lista-header" class="nova-lista-header" style="display:none">
@@ -333,7 +340,19 @@
             </div>
           </header>
           <div id="bloco-pedido-resumo"></div>
-          <div class="le-enviar-msg">
+          <div class="le-cidade">
+            <div class="le-cidade-resumo" id="le-cidade-resumo" hidden>
+              <p>Cidade: <strong id="le-cidade-valor"></strong></p>
+              <button type="button" class="le-cidade-alterar" id="le-cidade-alterar" aria-expanded="false" aria-controls="le-cidade-edicao">Alterar</button>
+            </div>
+            <div class="form-group" id="le-cidade-edicao">
+              <label for="cidade-envio">Em qual cidade você está?</label>
+              <input type="text" id="cidade-envio" autocomplete="address-level2" maxlength="60" aria-required="true" />
+              <p class="aluno-campo-erro-msg" id="cidade-envio-erro" hidden>Digite o nome da sua cidade.</p>
+            </div>
+            <p class="aviso-frete" id="cidade-envio-frete" role="status"></p>
+          </div>
+          <div class="le-enviar-msg" id="le-enviar-msg" hidden>
             <div class="le-enviar-mascote" aria-hidden="true">
               <picture><source srcset="assets/mascotes-sartec/lista-escolar/web/mascote-dupla-whatsapp.webp" type="image/webp" /><img src="assets/mascotes-sartec/lista-escolar/web/mascote-dupla-whatsapp.png" alt="" width="640" height="486" loading="lazy" decoding="async" /></picture>
             </div>

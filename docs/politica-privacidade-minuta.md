@@ -3,7 +3,8 @@
 > **Rascunho para revisão. Não publicar enquanto houver campos [A CONFIRMAR].**
 > Baseado no funcionamento verificado do site em 01/12/2026: produção (`733bda0`) + ajustes da branch
 > `feat/privacidade-ajustes` (fontes locais, rascunho de 7 dias, exclusão dos arquivos temporários) +
-> coleta de materiais da branch `feat/coleta-materiais` (**ainda não ativa**).
+> coleta de materiais da branch `feat/coleta-materiais` (**ainda não ativa**) + campo de cidade no pedido de
+> lista escolar (12/2026).
 > Bases legais estão como **sugestão** a validar com assessoria jurídica.
 > O atendimento pelo WhatsApp (CRM, agente conversacional, pós-venda) **não foi verificado** para esta
 > minuta: a seção 3.7 só lista o que precisa ser confirmado.
@@ -35,6 +36,7 @@ Esta política explica como o site **sartecpapelaria.com.br** trata dados pessoa
 | Dado | Origem | Finalidade |
 |---|---|---|
 | Seu nome e WhatsApp | você informa | identificar o pedido e permitir o contato com o orçamento |
+| Cidade em que você está | você informa | informar a condição de frete e combinar a entrega ou retirada |
 | Foto ou PDF da lista escolar | você envia | ler os materiais pedidos pela escola |
 | Escola, ano/série, segmento e ano letivo | lidos da lista (você pode corrigir) | localizar a lista certa e conferir o orçamento |
 | Nome da criança | você informa | separar listas de crianças diferentes no mesmo pedido |
@@ -77,7 +79,7 @@ fornecedor e não é controlada pelo site **[A CONFIRMAR: prazo de retenção ap
 | Sinais de anúncios do Google (Consent Mode) | Publicidade | medir resultados de anúncios do Google **[A CONFIRMAR: vínculo com Google Ads e uso de conversões]** |
 
 Nunca enviamos a essas ferramentas o que você digita ou envia na lista escolar (nomes, telefone, escola,
-arquivos ou conteúdo da mensagem). Os eventos registram apenas ações, como "lista analisada" ou "item marcado",
+cidade, arquivos ou conteúdo da mensagem). Os eventos registram apenas ações, como "lista analisada" ou "item marcado",
 e contagens.
 
 ### 3.5 Base de materiais escolares — **[A CONFIRMAR: data de início; ainda não ativa]**
@@ -86,7 +88,7 @@ Para entender quais materiais as escolas pedem e, futuramente, criar uma bibliot
 **ilustrativas** que ajude a reconhecer cada material, guardamos:
 
 - **Sempre que uma lista é lida com sucesso:** nome do material, especificações (por exemplo, "capa dura",
-  "24 cores"), marca indicada pela escola, unidade, quantidade pedida e data. **Não guardamos** nome, telefone,
+  "24 cores"), marca indicada pela escola, unidade, quantidade pedida e data. **Não guardamos** nome, telefone, cidade,
   nome da criança, escola, preferências, observações pessoais nem os arquivos.
 - **Somente com autorização de medição:** as escolhas feitas na revisão ("Quero comprar"/"Já tenho" e
   quantidades) e os cliques em "O que é este item?".

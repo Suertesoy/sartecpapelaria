@@ -20,6 +20,14 @@ antigos que tinham outro critério; `school_list_budget_preference_change` deixa
 (a entrada continua na lista fechada de `consent.js` só por compatibilidade). Formato da mensagem para o
 CRM inalterado (mesmos rótulos); só sumiu a sub-linha `   Preferência: …` por item e mudou a frase final.
 
+## Lista escolar — cidade do pedido
+
+Campo obrigatório "Em qual cidade você está?", pedido uma vez por pedido (editável na etapa "Enviar") e salvo
+no rascunho junto de nome e WhatsApp (`v: 1`; rascunhos sem cidade são restaurados e a pedem antes do envio).
+A mensagem leva `*Cidade:* …` logo abaixo de `*WhatsApp:*`. As grafias de São José dos Campos
+(`GRAFIAS_CIDADE_FRETE` em `assets/lista.js`) saem por extenso e mostram o aviso de frete grátis para compras
+**acima de** R$ 100,00. Sem cidade o botão de envio fica sem link. A cidade não vai para medição nem para a API.
+
 ## Proteção da API de análise (chamadas pagas à IA)
 
 - **No código (vale em produção, sem estado):** `api/analisar-lista.js` só aceita POST da própria origem
@@ -128,7 +136,7 @@ Funções auxiliares disponíveis globalmente: `trackWhatsappClick`, `trackCtaCl
 | `school_list_restart` | Botão "Limpar pedido" / recomeçar | — |
 | `school_list_submit_whatsapp` | Clique em "Enviar lista" **aprovado na validação** (o WhatsApp abre; o site não sabe se a mensagem foi enviada — não é pedido recebido) | `lists_count`, `items_included`, `items_excluded`, `items_total` |
 | `school_list_analysis_failed` | Análise não chegou à revisão | `error_type`: `preparo_arquivo`, `arquivo_grande_demais`, `criancas_diferentes`, `nenhum_item`, `erro_servidor`, `resposta_invalida`, `conexao`, `limite_temporario` (429); `file_count` |
-| `school_list_send_blocked` | Clique em "Enviar lista" barrado pela validação | `reason`: `nome_crianca_ausente` (`preferencia_ausente` deixou de existir: preferência de cor agora é opcional) |
+| `school_list_send_blocked` | Clique em "Enviar lista" barrado pela validação | `reason`: `nome_crianca_ausente`, `cidade_ausente` (`preferencia_ausente` deixou de existir: preferência de cor agora é opcional) |
 
 A etapa de **revisão** começa no mesmo instante de `school_list_analysis_completed` (o estado
 `estado-resultado` é aberto ali). Funil da lista: `analysis_started` → `analysis_completed` (revisão
