@@ -60,6 +60,7 @@ function rascunhoVazio() {
 let estado = {
   nome: '',
   whatsapp: '',
+  cidade: '', // texto como a pessoa digitou; a mensagem usa cidadeParaMensagem()
   listas: [],
   rascunho: rascunhoVazio(),
   modoNovaLista: false,
@@ -118,6 +119,111 @@ function esc(str) {
   return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// =============== CIDADE (vale para o pedido inteiro) ===============
+// Não vai para medição nem para a API de análise: só para a mensagem do WhatsApp.
+const CIDADE_FRETE = 'São José dos Campos';
+const AVISO_FRETE = 'Frete grátis em São José dos Campos para compras acima de R$ 100,00.';
+// Grafias aceitas, já sem acentos, pontuação, espaços e "SP" no fim
+const GRAFIAS_CIDADE_FRETE = ['saojosedoscampos', 'sjosedoscampos', 'sjdoscampos', 'sjcampos', 'sjc'];
+
+function ehCidadeFrete(texto) {
+  const chave = (texto || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[.\-–—,/]/g, ' ')
+    .replace(/\s+/g, ' ').trim()
+    .replace(/ s ?p$/, '')
+    .replace(/ /g, '');
+  return GRAFIAS_CIDADE_FRETE.includes(chave);
+}
+
+// Uma linha, sem asteriscos nem colchetes (marcadores lidos pelo CRM). Vazio = não preenchida.
+function cidadeParaMensagem(texto) {
+  const limpa = (texto || '').replace(/[*\[\]]/g, '').replace(/\s+/g, ' ').trim();
+  return ehCidadeFrete(limpa) ? CIDADE_FRETE : limpa;
+}
+
+const cidadeInput        = document.getElementById('cidade');
+const cidadeEnvioInput   = document.getElementById('cidade-envio');
+const cidadeResumo       = document.getElementById('le-cidade-resumo');
+const cidadeEdicao       = document.getElementById('le-cidade-edicao');
+const btnAlterarCidade   = document.getElementById('le-cidade-alterar');
+
+function mostrarErroCidade(input) {
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', `${input.id}-erro`);
+  document.getElementById(`${input.id}-erro`).hidden = false;
+  input.focus({ preventScroll: true });
+  scrollPara(input, 'center');
+}
+
+function ocultarErroCidade() {
+  [cidadeInput, cidadeEnvioInput].forEach(input => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+    document.getElementById(`${input.id}-erro`).hidden = true;
+  });
+}
+
+// Resumo "Cidade: X", aviso de frete (nos dois pontos da página) e o "Tudo certo" da etapa "Enviar"
+function atualizarTextosCidade() {
+  const cidade = cidadeParaMensagem(estado.cidade);
+  document.getElementById('le-cidade-valor').textContent = cidade || 'não informada';
+  document.getElementById('le-enviar-msg').hidden = !cidade;
+  const aviso = cidade === CIDADE_FRETE ? AVISO_FRETE : '';
+  ['cidade-frete', 'cidade-envio-frete'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el.textContent !== aviso) el.textContent = aviso; // não repete o anúncio a cada tecla
+  });
+}
+
+function abrirEdicaoCidade(aberta) {
+  cidadeEdicao.hidden = !aberta;
+  btnAlterarCidade.textContent = aberta ? 'Concluir' : 'Alterar';
+  btnAlterarCidade.setAttribute('aria-expanded', String(aberta));
+}
+
+// Redesenha a partir do estado. Sem cidade, o campo da etapa "Enviar" já aparece aberto.
+function renderizarCidade() {
+  cidadeInput.value = estado.cidade;
+  cidadeEnvioInput.value = estado.cidade;
+  const preenchida = !!cidadeParaMensagem(estado.cidade);
+  cidadeResumo.hidden = !preenchida;
+  abrirEdicaoCidade(!preenchida);
+  ocultarErroCidade();
+  atualizarTextosCidade();
+}
+
+// Digitação em qualquer um dos campos: espelha no outro, salva e refaz a mensagem.
+// Não recolhe o campo enquanto a pessoa digita, para a tela não pular.
+function definirCidade(valor, origem) {
+  estado.cidade = valor;
+  [cidadeInput, cidadeEnvioInput].forEach(input => { if (input !== origem) input.value = valor; });
+  if (cidadeParaMensagem(valor)) ocultarErroCidade();
+  atualizarTextosCidade();
+  salvarProgresso();
+  atualizarLinkEnviar();
+}
+
+function concluirEdicaoCidade() {
+  if (!cidadeParaMensagem(estado.cidade)) { mostrarErroCidade(cidadeEnvioInput); return; }
+  cidadeResumo.hidden = false;
+  abrirEdicaoCidade(false);
+  btnAlterarCidade.focus();
+}
+
+[cidadeInput, cidadeEnvioInput].forEach(input => {
+  input.addEventListener('input', () => definirCidade(input.value, input));
+});
+cidadeEnvioInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); concluirEdicaoCidade(); }
+});
+btnAlterarCidade.addEventListener('click', () => {
+  if (!cidadeEdicao.hidden) { concluirEdicaoCidade(); return; }
+  abrirEdicaoCidade(true);
+  cidadeEnvioInput.focus();
+});
+
 // =============== PERSISTÊNCIA LOCAL ===============
 const LS_KEY = 'sartec_lista_progress';
 // O pedido em andamento (com nomes e WhatsApp) fica só neste navegador e expira 7 dias depois da
@@ -131,6 +237,7 @@ function conteudoProgresso() {
     nextListNum,
     nome: estado.nome,
     whatsapp: estado.whatsapp,
+    cidade: estado.cidade,
     modoNovaLista: estado.modoNovaLista,
     listas: estado.listas,
     rascunho: estado.rascunho,
@@ -167,6 +274,7 @@ function restaurarProgresso() {
     nextListNum          = snap.nextListNum || 1;
     estado.nome          = snap.nome || '';
     estado.whatsapp      = snap.whatsapp || '';
+    estado.cidade        = typeof snap.cidade === 'string' ? snap.cidade : ''; // rascunhos anteriores não têm cidade
     estado.modoNovaLista = !!snap.modoNovaLista;
     estado.listas        = (Array.isArray(snap.listas) ? snap.listas : []).map(semPersonalizacaoPorItem);
     estado.rascunho      = snap.rascunho ? semPersonalizacaoPorItem(snap.rascunho) : rascunhoVazio();
@@ -202,6 +310,7 @@ function temProgresso() {
     || estado.rascunho.itens.length > 0
     || estado.nome.trim() !== ''
     || estado.whatsapp.trim() !== ''
+    || estado.cidade.trim() !== ''
     || arquivosSelecionados.length > 0;
 }
 
@@ -223,6 +332,7 @@ function limparTudoERecomecar() {
   estado.rascunho      = rascunhoVazio();
   nextListNum          = 1;
   estado.modoNovaLista = false;
+  estado.cidade        = '';
 
   const formEl = document.getElementById('form-upload');
   if (formEl) formEl.classList.remove('nova-lista');
@@ -232,6 +342,9 @@ function limparTudoERecomecar() {
 
   renderizarFaixas();
   formUpload.reset();
+  renderizarCidade();
+  atualizarLinkEnviar(); // sem listas: tira o link do botão de envio
+  document.getElementById('btn-reabrir-wpp')?.removeAttribute('href');
   limparArquivos();
   ocultarBannerSalvo();
 
@@ -490,6 +603,13 @@ formUpload.addEventListener('submit', async (e) => {
     }
     estado.nome = nome;
     estado.whatsapp = whatsapp;
+
+    if (!cidadeParaMensagem(cidadeInput.value)) {
+      mostrarErroCidade(cidadeInput);
+      trackEvent('school_list_form_error', { reason: 'cidade_ausente' });
+      return;
+    }
+    definirCidade(cidadeInput.value, cidadeInput);
   }
 
   if (arquivos.length === 0) {
@@ -950,6 +1070,15 @@ function validarEEnviar(e) {
     // Preferências gerais da criança são opcionais: nada é inventado quando o cliente não informa.
   }
 
+  // Sem cidade o botão fica sem link; aqui só leva a pessoa até o campo.
+  if (!cidadeParaMensagem(estado.cidade)) {
+    e.preventDefault();
+    abrirEdicaoCidade(true);
+    mostrarErroCidade(cidadeEnvioInput);
+    trackEvent('school_list_send_blocked', { reason: 'cidade_ausente' });
+    return;
+  }
+
   // Validação passou — suprimir aviso de saída
   pedidoEnviado = true;
 
@@ -989,6 +1118,7 @@ function mostrarSucesso() {
 
 document.getElementById('btn-voltar-lista')?.addEventListener('click', () => {
   pedidoEnviado = false; // pode voltar a editar; o aviso de saída volta a valer
+  renderizarCidade();
   trocarEstado('estado-resultado');
   scrollPara(alvoInicioRevisao(), 'start');
 });
@@ -1154,6 +1284,7 @@ function renderizarResultado() {
   renderizarAluno();
   renderizarPreferenciaGeral();
   renderizarResumoPedido();
+  renderizarCidade();
 
   // Card enxuto: só o que a lista pediu (nome, especificações, marca indicada) + link de ajuda + quantidade + Quero comprar/Já tenho.
   // Sem personalização por item: cor, marca, estampa ou modelo não especificados ficam a critério da equipe.
@@ -1306,12 +1437,20 @@ function atualizarLinkEnviar() {
   if (btnEnviar) btnEnviar.textContent = plural ? 'Enviar listas para orçamento' : 'Enviar lista para orçamento';
 
   if (totalInclusos === 0) {
-    if (btnEnviar) { btnEnviar.style.opacity = '0.5'; btnEnviar.style.pointerEvents = 'none'; btnEnviar.removeAttribute('href'); }
+    if (btnEnviar) { btnEnviar.style.opacity = '0.5'; btnEnviar.style.pointerEvents = 'none'; desativarLinkEnviar(false); }
     return;
   }
   if (btnEnviar) { btnEnviar.style.opacity = ''; btnEnviar.style.pointerEvents = ''; }
 
   salvarProgresso();
+
+  // Sem cidade não existe link: nem clique, nem nova aba, nem "abrir de novo" levam ao WhatsApp.
+  const cidade = cidadeParaMensagem(estado.cidade);
+  if (!cidade) {
+    desativarLinkEnviar(true);
+    document.getElementById('btn-reabrir-wpp')?.removeAttribute('href');
+    return;
+  }
 
   const intro = plural
     ? `Montei ${todasListas.length} listas escolares pelo site da Sartec:`
@@ -1326,6 +1465,7 @@ ${intro}
 
 [SITE_LISTA_ESCOLAR]
 *WhatsApp:* ${estado.whatsapp}
+*Cidade:* ${cidade}
 
 ${blocos}
 
@@ -1333,7 +1473,24 @@ Podem montar o orçamento com opções econômicas disponíveis, respeitando as 
 
 — Enviado pela ferramenta de lista escolar do site da Sartec`;
 
-  if (btnEnviar) btnEnviar.href = montarWpp(SARTEC.WPP_PRINCIPAL, mensagem);
+  if (btnEnviar) {
+    btnEnviar.href = montarWpp(SARTEC.WPP_PRINCIPAL, mensagem);
+    btnEnviar.removeAttribute('tabindex');
+    btnEnviar.removeAttribute('role');
+  }
+}
+
+// Link sem href sai da ordem do Tab; com `focavel`, continua alcançável para mostrar o que falta.
+function desativarLinkEnviar(focavel) {
+  if (!btnEnviar) return;
+  btnEnviar.removeAttribute('href');
+  if (focavel) {
+    btnEnviar.setAttribute('tabindex', '0');
+    btnEnviar.setAttribute('role', 'link');
+  } else {
+    btnEnviar.removeAttribute('tabindex');
+    btnEnviar.removeAttribute('role');
+  }
 }
 
 // =============== BOTÕES ===============
@@ -1420,6 +1577,10 @@ btnLimpar.addEventListener('click', () => abrirModalLimpar(btnLimpar));
 
 if (btnEnviar) {
   btnEnviar.addEventListener('click', validarEEnviar);
+  // Enter num link sem href não gera clique sozinho
+  btnEnviar.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !btnEnviar.hasAttribute('href')) { e.preventDefault(); btnEnviar.click(); }
+  });
 }
 
 // =============== PROTEÇÃO CONTRA SAÍDA ===============
@@ -1546,6 +1707,7 @@ iniciarOrientacaoMobile();
 
   if (nomeInput && estado.nome) nomeInput.value = estado.nome;
   if (inputWhatsapp && estado.whatsapp) inputWhatsapp.value = estado.whatsapp;
+  renderizarCidade();
 
   const temRascunho = estado.rascunho.itens.length > 0;
   const temListas   = estado.listas.length > 0;

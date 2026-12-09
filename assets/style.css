@@ -2881,6 +2881,43 @@ body.is-leaving {
 .campo-erro:focus { outline: 2px solid rgba(220,38,38,.25) !important; border-color: var(--vermelho) !important; }
 .aluno-campo-erro-msg { font-size: .8rem; color: var(--vermelho); margin: 4px 0 0; font-weight: 600; line-height: 1.4; }
 
+/* Cidade do pedido: campo no upload e na etapa "Enviar", com aviso de frete */
+.form-group input[aria-invalid="true"],
+.form-group input[aria-invalid="true"]:focus { border-color: var(--vermelho); }
+.aviso-frete {
+  margin: 8px 0 0;
+  padding: 10px 14px;
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  border-radius: 10px;
+  color: #166534;
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+/* A região role="status" fica sempre na página; vazia, não ocupa espaço */
+.aviso-frete:empty { margin: 0; padding: 0; border: 0; }
+.le-cidade { margin-bottom: 16px; }
+.le-cidade-resumo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.le-cidade-resumo[hidden], #le-cidade-edicao[hidden] { display: none; }
+.le-cidade-resumo p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.le-cidade-resumo + .form-group { margin-top: 10px; }
+.le-cidade .form-group { margin-bottom: 0; max-width: 420px; }
+.le-cidade-alterar {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 16px;
+  background: #FFFFFF;
+  border: 1.5px solid var(--azul);
+  border-radius: 10px;
+  color: var(--azul);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.le-cidade-alterar:focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; }
+
 /* ======================== UPLOAD — FEEDBACK DE ARQUIVO ======================== */
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -3851,6 +3888,7 @@ body[data-le-estado="resultado"] .le-revisao-cab { display: block; scroll-margin
   border-radius: 14px;
   padding: 14px 20px;
 }
+.le-enviar-msg[hidden] { display: none; } /* o display:flex acima anularia o atributo */
 .le-enviar-msg p { margin: 0; font-weight: 600; color: #166534; line-height: 1.45; }
 .le-enviar-mascote { flex-shrink: 0; width: 104px; margin: -22px 0 -14px; }
 .le-enviar-mascote img { width: 100%; height: auto; }
