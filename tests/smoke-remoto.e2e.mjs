@@ -5,6 +5,11 @@
      node tests/smoke-remoto.e2e.mjs https://www.sartecpapelaria.com.br
      node tests/smoke-remoto.e2e.mjs https://<previa>.vercel.app "<url de acesso _vercel_share opcional>"
 
+   Modelo de consentimento (Consent Mode v2 avançado):
+   - Antes do aceite (e após recusa/revogação): GA4 carrega negado (gcs=G100), sem cookie e sem evento
+     personalizado; PostHog em memória, sem cookie/localStorage/sessionStorage.
+   - Depois do aceite: GA4 concedido (G111) e PostHog persistindo. Do Not Track / GPC sem aceite: nada carrega.
+
    Seguro para produção:
    - Dados 100% fictícios.
    - /api/analisar-lista é SIMULADA (nenhuma chamada à IA, nenhum custo).
@@ -75,7 +80,7 @@ function conferirPH(s, esperados) {
 
 async function abrir(browser, { device = null, consent = null } = {}) {
   const ctx = await browser.newContext(device ? { ...devices[device] } : { viewport: { width: 1366, height: 900 }, userAgent: UA_CHROME });
-  const s = { ctx, ga: [], gaBruto: [], ph: [], phBruto: [], phReq: [], wa: [], anuncios: [], gtag: 0, erros: [], api: 0 };
+  const s = { ctx, ga: [], gaBruto: [], ph: [], phBruto: [], phReq: [], wa: [], mapas: [], anuncios: [], gtag: 0, erros: [], api: 0 };
   // Em HTTPS o navegador headless se identifica como "HeadlessChrome" em navigator.userAgentData, e o
   // filtro de robôs do PostHog descarta os eventos (correto para robôs reais). Só no teste, apresenta
   // as marcas de um Chrome comum; o código do site não muda.
@@ -116,6 +121,7 @@ async function abrir(browser, { device = null, consent = null } = {}) {
       s.gaBruto.push(req.url() + '\n' + (req.postData() || ''));
       return route.fulfill({ status: 204, body: '' });
     }
+    if ((/(^|\.)google\.com$/.test(u.hostname) && u.pathname.startsWith('/maps')) || /(^|\.)waze\.com$/.test(u.hostname)) { s.mapas.push(req.url()); return route.abort(); }
     if (/doubleclick|googleadservices|googlesyndication|google\.com$/.test(u.hostname) && !/fonts/.test(u.hostname)) { s.anuncios.push(req.url()); return route.abort(); }
     return route.continue(); // fontes, imagens, etc.
   });
@@ -127,6 +133,20 @@ async function abrir(browser, { device = null, consent = null } = {}) {
 async function ir(s, caminho) {
   await s.page.goto(BASE + '/' + caminho, { waitUntil: 'domcontentloaded' });
   await s.page.waitForLoadState('load').catch(() => {});
+}
+const GA_PERSONALIZADOS = /^(catalog_|school_list_|scroll_depth|page_engagement_time|whatsapp_click|quote_|store_directions_click|cta_click|faq_open|external_click|list_open|item_|related_|manual_)/;
+// Modo anônimo: GA4 só negado e sem eventos personalizados, sem cookies, PostHog sem nenhuma persistência.
+async function anonimo(s, rotulo) {
+  const st = await s.page.evaluate(() => ({ cookies: document.cookie, ls: Object.keys(localStorage), ss: Object.keys(sessionStorage) }));
+  ok(!/(_ga|_gid|_gcl|ph_)/.test(st.cookies), `${rotulo}: cookies de medição: ${st.cookies}`);
+  ok(!st.ls.some(k => /^(ph_|__ph)/.test(k)), `${rotulo}: localStorage do PostHog: ${st.ls}`);
+  ok(!st.ss.some(k => /^ph_|posthog/i.test(k)), `${rotulo}: sessionStorage do PostHog: ${st.ss}`);
+  ok(s.ga.every(h => h.gcs === 'G100'), `${rotulo}: hits GA4 fora de G100: ${JSON.stringify([...new Set(s.ga.map(h => h.gcs))])}`);
+  ok(s.ga.every(h => !GA_PERSONALIZADOS.test(h.en || '')), `${rotulo}: evento personalizado no GA4: ${s.ga.map(h => h.en).join(',')}`);
+  if (PH_ATIVO) ok(s.ph.every(e => !String(e.event).startsWith('$') || ['$pageview', '$pageleave'].includes(e.event)), `${rotulo}: evento automático no PostHog: ${s.ph.map(e => e.event)}`);
+  else ok(s.phReq.length === 0, `${rotulo}: PostHog deveria estar desligado neste host`);
+  const adsRuins = s.anuncios.filter(u => !/[?&]gcs=G100/.test(u) || !/[?&]npa=1/.test(u));
+  ok(adsRuins.length === 0, `${rotulo}: ping de anúncios sem marcação de negado: ${adsRuins.slice(0, 1)}`);
 }
 const medicao = (s) => s.ga.length + s.gtag + s.phReq.length + s.anuncios.length;
 function semPII(s, extras = []) {
@@ -146,7 +166,7 @@ async function rodar() {
   console.log(`PostHog esperado: ${PH_ATIVO ? 'ativo após consentimento' : 'desligado'}`);
   console.log(`\nVerificando ${BASE}\n`);
 
-  await teste('A. páginas carregam, banner aparece e nada de medição antes da escolha', async () => {
+  await teste('A. antes da escolha: GA4 negado (G100) sem cookie, PostHog em memória, sem evento personalizado no GA4', async () => {
     const s = await abrir(browser);
     for (const pg of ['', 'produtos.html', 'lista-escolar.html', 'escolas.html', 'empresas.html', 'copias.html']) {
       await ir(s, pg);
@@ -155,13 +175,17 @@ async function rodar() {
       await dormir(600);
     }
     await dormir(1500);
-    ok(medicao(s) === 0, `medição antes da escolha: ga=${s.ga.length} gtag=${s.gtag} ph=${s.phReq.length} ads=${s.anuncios.length}`);
-    ok(await s.page.evaluate(() => typeof window.SartecConsent === 'object' && !window.posthog), 'consent.js ativo e PostHog ausente');
+    ok(s.gtag >= 1 && s.ga.length >= 1, `GA4 deveria carregar negado: gtag=${s.gtag} hits=${s.ga.length}`);
+    ok(await s.page.evaluate(() => typeof window.SartecConsent === 'object'), 'consent.js ativo');
+    if (PH_ATIVO) await esperar(() => s.ph.some(e => e.event === '$pageview'), 15000, '$pageview anônimo no PostHog');
+    await anonimo(s, 'A');
+    const dl = await s.page.evaluate(() => (window.dataLayer || []).filter(a => a[0] === 'consent').map(a => [a[1], a[2]])[0]);
+    ok(JSON.stringify(dl) === JSON.stringify(['default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' }]), 'Consent Mode default: ' + JSON.stringify(dl));
     ok(s.erros.length === 0, 'erros de JS: ' + s.erros.join(' | '));
     await s.ctx.close();
   });
 
-  await teste('B. recusar: catálogo, orçamento, lista e WhatsApp funcionam sem nenhuma medição', async () => {
+  await teste('B. recusar: catálogo, orçamento, lista e WhatsApp funcionam e seguem em modo anônimo', async () => {
     const s = await abrir(browser);
     const { page } = s;
     await ir(s, 'produtos.html?' + CAMPANHA);
@@ -177,11 +201,12 @@ async function rodar() {
     await ir(s, 'lista-escolar.html');
     await page.fill('#nome', 'Mariana Sigilosa');
     await page.fill('#whatsapp', '(12) 98877-6655');
+    await page.fill('#cidade', 'Vilarejo Reservado'); // cidade é obrigatória desde o PR #7
     await page.setInputFiles('#arquivo', [{ name: 'lista-secreta.png', mimeType: 'image/png', buffer: PNG }]);
     await page.click('#btn-analisar');
     await page.waitForSelector('#estado-resultado.ativo', { timeout: 20000 });
     await dormir(1500);
-    ok(medicao(s) === 0, `medição após recusa: ga=${s.ga.length} gtag=${s.gtag} ph=${s.phReq.length}`);
+    await anonimo(s, 'B');
     ok(s.erros.length === 0, 'erros de JS: ' + s.erros.join(' | '));
     await s.ctx.close();
   });
@@ -192,8 +217,8 @@ async function rodar() {
     await ir(s, 'produtos.html?q=caderno&' + CAMPANHA);
     ok(!page.url().includes('q='), 'busca retirada da URL: ' + page.url());
     await page.click('[data-consent="aceitar"]');
-    await esperar(() => s.ga.some(h => h.en === 'page_view'), 15000, 'page_view');
-    const pv = s.ga.find(h => h.en === 'page_view');
+    await esperar(() => s.ga.some(h => h.en === 'page_view' && h.gcs === 'G111'), 15000, 'page_view concedido');
+    const pv = s.ga.find(h => h.en === 'page_view' && h.gcs === 'G111');
     ok(pv.tid === GA_ID, 'ID do GA4: ' + pv.tid);
     ok(pv.dl.includes('utm_campaign=validacao_deploy') && pv.dl.includes('gclid=TESTE_GCLID') && pv.dl.includes('gbraid=TESTE_GB') && pv.dl.includes('wbraid=TESTE_WB'), 'campanha no page_location: ' + pv.dl);
     ok(!/[?&]q=/.test(pv.dl), 'page_location sem busca');
@@ -213,13 +238,15 @@ async function rodar() {
     await esperar(() => s.ga.some(h => h.en === 'quote_whatsapp_click'), 15000, 'quote_whatsapp_click');
     await dormir(4000);
     ok(page.url().includes('gclid=TESTE_GCLID'), 'campanha segue na URL do catálogo');
-    ok(s.ga.filter(h => h.en === 'page_view').length === 1, 'um único page_view');
+    ok(JSON.stringify(s.ga.filter(h => h.en === 'page_view').map(h => h.gcs)) === '["G100","G111"]', 'page_views: 1 negado + 1 concedido: ' + s.ga.filter(h => h.en === 'page_view').map(h => h.gcs));
     ok(s.gtag === 1, 'gtag.js carregado uma vez: ' + s.gtag);
     ok(s.ga.filter(h => /^catalog_search/.test(h.en)).every(h => !('ep.search_term' in h)), 'buscas sem termo');
     if (PH_ATIVO) await esperar(() => contarPH(s, 'quote_whatsapp_click') >= 1 && contarPH(s, 'catalog_search') >= 1, 15000, 'eventos no PostHog');
     await dormir(PH_ATIVO ? 3000 : 0);
     semPII(s, ['q=caderno', 'search_term=', 'text=', 'SITE_CATALOGO']);
     conferirPH(s, { $pageview: 1, catalog_item_quick_add: 1, quote_whatsapp_click: 1, whatsapp_click: 1 });
+    if (PH_ATIVO) ok(await page.evaluate(() => Object.keys(localStorage).some(k => /^ph_.*_posthog$/.test(k)) || /ph_.*_posthog/.test(document.cookie)), 'PostHog persiste após o aceite');
+    ok(/_ga=/.test(await page.evaluate(() => document.cookie)), 'cookie _ga após o aceite');
     ok(s.erros.length === 0, 'erros de JS: ' + s.erros.join(' | '));
     await s.ctx.close();
   });
@@ -231,6 +258,7 @@ async function rodar() {
     await esperar(() => s.ga.some(h => h.en === 'page_view'), 15000, 'page_view');
     await page.fill('#nome', 'Mariana Sigilosa');
     await page.fill('#whatsapp', '(12) 98877-6655');
+    await page.fill('#cidade', 'Vilarejo Reservado'); // cidade é obrigatória desde o PR #7
     await page.setInputFiles('#arquivo', [{ name: 'lista-secreta.png', mimeType: 'image/png', buffer: PNG }]);
     await page.click('#btn-analisar');
     await page.waitForSelector('#estado-resultado.ativo', { timeout: 20000 });
@@ -258,7 +286,7 @@ async function rodar() {
     await s.ctx.close();
   });
 
-  await teste('E. revogar pelo rodapé interrompe o GA4 e apaga cookies', async () => {
+  await teste('E. revogar pelo rodapé silencia o GA4, apaga cookies/identificadores e volta ao modo anônimo', async () => {
     const s = await abrir(browser, { consent: { analytics: true, marketing: true } });
     const { page } = s;
     await ir(s, '');
@@ -273,25 +301,30 @@ async function rodar() {
     await page.locator('#consent-marketing').uncheck();
     await page.click('[data-consent="salvar"]');
     const antes = s.gaBruto.length;
-    const phAntes = s.ph.length;
     const nAntes = s.ga.length;
     ok(!/_ga/.test(await page.evaluate(() => document.cookie)), 'cookies _ga removidos');
+    ok(!(await page.evaluate(() => Object.keys(localStorage).some(k => /^(ph_|__ph)/.test(k)))), 'identificador do PostHog apagado');
     await page.mouse.wheel(0, -3000);
     await dormir(5000);
+    ok(s.gaBruto.length === antes, 'hits na própria página após revogação: ' + JSON.stringify(s.ga.slice(nAntes).map(h => ({ en: h.en, gcs: h.gcs }))));
+    // próxima página: volta ao modo anônimo (negado, sem cookie, sem persistência)
     await ir(s, 'produtos.html');
-    await dormir(2500);
-    ok(s.ph.length === phAntes, 'eventos PostHog após revogação: ' + s.ph.slice(phAntes).map(e => e.event).join(', '));
-    if (PH_ATIVO) ok(!(await page.evaluate(() => Object.keys(localStorage).some(k => /^ph_.*_posthog$/.test(k)))), 'identificador do PostHog apagado');
-    ok(s.gaBruto.length === antes, 'hits após revogação: ' + JSON.stringify(s.ga.slice(nAntes).map(h => ({ en: h.en, gcs: h.gcs, et: h._et, dl: h.dl, s: h._s }))));
+    await dormir(3500);
+    const novos = s.ga.slice(nAntes);
+    ok(novos.length >= 1, 'GA4 volta a carregar negado na página seguinte');
+    ok(novos.every(h => h.gcs === 'G100' && !GA_PERSONALIZADOS.test(h.en || '')), 'hits após revogar: ' + JSON.stringify(novos.map(h => [h.en, h.gcs])));
+    const st = await page.evaluate(() => ({ ck: document.cookie, ls: Object.keys(localStorage).filter(k => /^(ph_|__ph)/.test(k)) }));
+    ok(!/(_ga|ph_)/.test(st.ck) && st.ls.length === 0, 'sem cookie/storage de medição: ' + JSON.stringify(st));
     await s.ctx.close();
   });
 
-  await teste('G. preferência salva antes do deploy: recusa segue sem coleta; só medição carrega GA4 e PostHog; anúncios só como negados', async () => {
+  await teste('G. preferência salva: recusa segue anônima; só medição concede GA4 (G101) e persiste o PostHog; anúncios só como negados', async () => {
     const r = await abrir(browser, { consent: { analytics: false, marketing: false } });
     for (const pg of ['', 'produtos.html', 'lista-escolar.html']) { await ir(r, pg); await dormir(800); }
     ok(!(await r.page.locator('#consent-banner').isVisible().catch(() => false)), 'banner não reaparece para quem já recusou');
     await dormir(1500);
-    ok(medicao(r) === 0, `coleta com recusa salva: ga=${r.ga.length} gtag=${r.gtag} ph=${r.phReq.length}`);
+    ok(r.ga.length >= 1, 'GA4 carrega negado para quem já recusou');
+    await anonimo(r, 'G (recusa salva)');
     await r.ctx.close();
 
     const s = await abrir(browser, { consent: { analytics: true, marketing: false } });
@@ -300,6 +333,7 @@ async function rodar() {
     await esperar(() => s.ga.some(h => h.en === 'page_view'), 15000, 'page_view');
     const pv = s.ga.find(h => h.en === 'page_view');
     ok(pv.gcs === 'G101', 'GA4 com medição e sem anúncios: ' + pv.gcs);
+    ok(s.ga.filter(h => h.en === 'page_view').length === 1, 'um page_view com escolha salva');
     if (PH_ATIVO) await esperar(() => contarPH(s, '$pageview') >= 1, 25000, '$pageview PostHog (requisições: ' + s.phReq.map(u => new URL(u).pathname).join(', ') + ' | eventos: ' + s.ph.map(e => e.event).join(', ') + ')');
     await dormir(2500);
     conferirPH(s, { $pageview: 1 });
@@ -326,11 +360,52 @@ async function rodar() {
         ok(m.top >= 0 && m.bottom <= m.vh + 1 && m.sw <= m.vw && m.btns.every(h => h >= 44), `${pg || 'home'}: ` + JSON.stringify(m));
       }
       await page.tap('[data-consent="recusar"]');
-      ok(medicao(s) === 0, 'nada de medição');
+      await dormir(1500);
+      await anonimo(s, 'F ' + device);
       ok(s.erros.length === 0, 'erros de JS: ' + s.erros.join(' | '));
       await s.ctx.close();
     });
   }
+
+  await teste('H. Do Not Track e GPC sem aceite: nem GA4 nem PostHog carregam; aceite explícito liga', async () => {
+    for (const sinal of ['doNotTrack', 'globalPrivacyControl']) {
+      const s = await abrir(browser);
+      await s.ctx.addInitScript((sg) => { Object.defineProperty(Navigator.prototype, sg, { get: () => (sg === 'doNotTrack' ? '1' : true), configurable: true }); }, sinal);
+      await ir(s, 'produtos.html');
+      await s.page.waitForSelector('#consent-banner:not([hidden])', { timeout: 10000 });
+      await dormir(2500);
+      ok(medicao(s) === 0, `${sinal}: medição sem aceite: ga=${s.ga.length} gtag=${s.gtag} ph=${s.phReq.length}`);
+      await s.page.click('[data-consent="aceitar"]');
+      await esperar(() => s.ga.some(h => h.en === 'page_view'), 15000, 'GA4 após aceite explícito (' + sinal + ')');
+      await s.ctx.close();
+    }
+  });
+
+  await teste('I. store_directions_click (Maps e Waze): GA4 com aceite, PostHog e tabela anônima do funil', async () => {
+    const s = await abrir(browser, { consent: { analytics: true, marketing: false } });
+    const { page } = s;
+    const funil = [];
+    page.on('response', async (r) => {
+      if (r.url().endsWith('/api/funil') && r.request().method() === 'POST') {
+        try { funil.push({ e: JSON.parse(r.request().postData()).e, status: r.status() }); } catch (_) {}
+      }
+    });
+    // utm identifica estas linhas na tabela como teste de validação (utm_campaign=validacao_deploy)
+    await ir(s, '?' + CAMPANHA);
+    await page.locator('a.loja-btn-map[href*="google.com/maps"]').first().scrollIntoViewIfNeeded();
+    await page.locator('a.loja-btn-map[href*="google.com/maps"]').first().click();
+    await dormir(1000);
+    await page.locator('a.loja-btn-map[href*="waze.com"]').first().click();
+    await esperar(() => s.ga.filter(h => h.en === 'store_directions_click').length >= 2, 20000, 'store_directions_click no GA4');
+    if (PH_ATIVO) await esperar(() => contarPH(s, 'store_directions_click') >= 2, 20000, 'store_directions_click no PostHog');
+    await esperar(() => funil.filter(f => f.e === 'store_directions_click').length >= 2, 10000, 'store_directions_click no funil');
+    ok(funil.filter(f => f.e === 'store_directions_click').every(f => f.status === 204), 'funil respondeu 204: ' + JSON.stringify(funil));
+    ok(s.mapas.length === 2, 'Maps e Waze interceptados (nada aberto de verdade): ' + s.mapas.length);
+    ok(s.ga.filter(h => h.en === 'external_click').length >= 2, 'external_click preservado');
+    if (PH_ATIVO) ok(JSON.stringify(s.ph.filter(e => e.event === 'store_directions_click').map(e => e.properties.event_label).sort()) === '["maps","waze"]', 'event_label no PostHog');
+    ok(s.erros.length === 0, 'erros de JS: ' + s.erros.join(' | '));
+    await s.ctx.close();
+  });
 
   await browser.close();
   const falhas = resultados.filter(r => !r[1]);
