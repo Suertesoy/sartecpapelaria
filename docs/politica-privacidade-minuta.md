@@ -23,8 +23,9 @@ Esta política explica como o site **sartecpapelaria.com.br** trata dados pessoa
 - Você não precisa criar conta nem pagar nada no site.
 - Os pedidos de orçamento são **montados no site e enviados por você pelo WhatsApp**. O site não envia
   mensagens em seu nome.
-- Ferramentas de medição (Google Analytics, PostHog) e sinais de anúncios do Google **só funcionam depois da
-  sua autorização**, que pode ser alterada a qualquer momento em "Preferências de privacidade", no rodapé.
+- Antes da sua escolha, Google Analytics e PostHog funcionam **em modo anônimo, sem cookies e sem guardar
+  identificador no seu aparelho** (o Google ainda recebe dados técnicos de cada visita, como IP e navegador). Cookies,
+  identificadores e sinais de anúncios do Google **só são usados depois da sua autorização**, que pode ser alterada a qualquer momento em "Preferências de privacidade", no rodapé.
 - Para ler a lista escolar, os arquivos enviados são processados por um serviço de inteligência artificial.
   O site não guarda esses arquivos.
 - O pedido em andamento fica salvo **apenas no seu navegador, por até 7 dias** sem alterações.
@@ -74,7 +75,7 @@ fornecedor e não é controlada pelo site **[A CONFIRMAR: prazo de retenção ap
 
 | Ferramenta | Categoria | O que faz |
 |---|---|---|
-| Google Analytics 4 (Google) | Medição | estatísticas de uso e origem das visitas; usa cookies |
+| Google Analytics 4 (Google) | Medição | estatísticas de uso e origem das visitas; cookies só com autorização (antes disso, medição anônima sem cookies) |
 | PostHog (servidores nos EUA) | Medição | funil e usabilidade com lista fechada de eventos; IP anonimizado; **sem** gravação de sessão, mapas de calor ou captura automática de cliques |
 | Sinais de anúncios do Google (Consent Mode) | Publicidade | medir resultados de anúncios do Google **[A CONFIRMAR: vínculo com Google Ads e uso de conversões]** |
 

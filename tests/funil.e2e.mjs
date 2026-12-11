@@ -176,7 +176,7 @@ async function rodar() {
     }
     igual(new Set(s.funil.map(f => f.corpo.id)).size, s.funil.length, 'ids de evento únicos');
     igual(new Set(s.funil.map(f => f.corpo.s)).size, 1, 'uma sessão só');
-    igual(medicao(s), [], 'nenhuma requisição de GA4/PostHog sem aceite');
+    igual(medicao(s).filter(u => !/\/gtag\/js\?id=|\/static\/array\.js/.test(u)), [], 'sem aceite só sobem os scripts em modo anônimo (detalhes em analytics-consent.e2e.mjs)');
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
   });
@@ -188,7 +188,7 @@ async function rodar() {
     const antes = s.funil.filter(f => f.corpo.c === 'recusou').map(f => f.corpo.e);
     ok(antes.includes('lista_whatsapp_click') && antes.includes('lista_resultado_view'), 'eventos após a recusa levam consentimento "recusou"');
     igual(nomes(s).slice().sort(), ESPERADOS.slice().sort(), 'eventos do funil');
-    igual(medicao(s), [], 'GA4/PostHog sem requisições após recusa');
+    igual(medicao(s).filter(u => !/\/gtag\/js\?id=|\/static\/array\.js/.test(u)), [], 'após recusa segue só o modo anônimo (scripts), nada além');
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
   });

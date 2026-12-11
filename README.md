@@ -88,24 +88,32 @@ Analytics não estiverem presentes.
 
 ### Consentimento (LGPD) — `assets/consent.js`
 
-Primeiro script de todas as páginas, síncrono. Google **Consent Mode v2, modo básico**:
+Primeiro script de todas as páginas, síncrono. Google **Consent Mode v2, modo avançado**:
 
 - Tudo começa negado (`analytics_storage`, `ad_storage`, `ad_user_data`, `ad_personalization`).
-  **Nenhuma tag de medição é baixada antes da escolha.**
+- **Antes do aceite** o GA4 carrega negado (`gcs=G100`): sem cookie. Os pings sem cookie ainda levam um `cid`
+  efêmero (valor novo a cada página, não gravado em lugar nenhum). Ao aceitar: `consent update` para `granted`
+  e 1 `page_view` extra (a entrada já foi medida sem cookie; sem ele a campanha `utm`/`gclid` se perderia).
+  Eventos personalizados (`trackEvent`) só vão ao GA4 com aceite.
+- **PostHog antes do aceite**: `persistence: 'memory'` (sem cookie, sem localStorage/sessionStorage; novo
+  `distinct_id` a cada página) e `person_profiles: 'identified_only'`. Ao aceitar passa a persistir normalmente
+  (mesmo id). Recusar/revogar volta ao modo anônimo e apaga o que foi persistido.
+- **Do Not Track / Global Privacy Control** ligados e sem aceite: nem GA4 nem PostHog carregam.
+- Para voltar ao modo básico (nada carrega antes do aceite): carregar GA4/PostHog só dentro de `aplicar()`.
 - Banner com **Aceitar**, **Recusar** (mesmo peso visual) e **Personalizar** (Medição / Publicidade).
   Escolha salva em `localStorage` (`sartec_consent`) por 12 meses.
 - Revogar/alterar: link **"Preferências de privacidade"** no rodapé (qualquer elemento com
-  `data-abrir-privacidade`). Ao revogar: consentimento volta a `denied`, GA4 é desligado
-  (`ga-disable-…`), PostHog faz opt-out e cookies/armazenamento de medição são apagados.
+  `data-abrir-privacidade`). Ao revogar: consentimento volta a `denied`, GA4 fica mudo até a próxima página
+  (`ga-disable-…`; a próxima já carrega negada), PostHog volta à memória e cookies/armazenamento de medição são apagados.
 - Medição (GA4 + PostHog) depende da categoria "Medição"; sinais de anúncio do Google, da "Publicidade".
 
 ### Ferramentas
 
 - **Google Analytics 4 (GA4)** `G-S5M2P2DX7L` — mesma instalação de antes (um único `config`), agora
-  carregada por `consent.js` só após o aceite. Referência para aquisição e atribuição.
+  carregada por `consent.js` (negada antes do aceite; ver Consentimento). Referência para aquisição e atribuição.
 - **PostHog** — funis, usabilidade e erros. Projeto "Sartec | Site e Conversão" (ID 772946, US Cloud,
-  organização L A Cabral), dashboard "Sartec | UX e Conversão". Carrega só após o aceite da categoria
-  "Medição" e só nos domínios de produção (`PROD_HOSTS`): dados de teste nunca vão para o projeto.
+  organização L A Cabral), dashboard "Sartec | UX e Conversão". Antes do aceite roda anônimo em memória; só
+  persiste após o aceite da categoria "Medição". Só nos domínios de produção (`PROD_HOSTS`): dados de teste nunca vão para o projeto.
   `POSTHOG_KEY: ''` desliga tudo. No projeto: IPs anonimizados e autocapture, replay, heatmaps,
   console e performance desligados também no servidor.
   Sem autocapture, rage/dead clicks, heatmaps, exceções automáticas ou gravação de sessão
@@ -139,6 +147,7 @@ Funções auxiliares disponíveis globalmente: `trackWhatsappClick`, `trackCtaCl
 |---|---|---|
 | `whatsapp_click` | Qualquer link `wa.me` do site (header, hero, footer, FAB, faixas) | `event_label` (`whatsapp_principal`/`whatsapp_copias`), `target_url` |
 | `cta_click` | Cliques em links para `lista-escolar.html`, `produtos.html`, `empresas.html`, `escolas.html`, `copias.html` | `event_label` (ex.: `cta_lista_escolar`) |
+| `store_directions_click` | Botões Maps e Waze da loja (também grava `store_directions_click` na tabela anônima do funil) | `event_label` (`maps`/`waze`) |
 | `external_click` | Cliques em Google Maps, Waze e L A Cabral | `event_label` (`maps`/`waze`/`la_cabral`) |
 | `faq_open` | Abertura de um `<details class="faq-item">` (Cópias, Escolas) | `question_text` |
 | `page_engagement_time` | Saída da página (`visibilitychange`/`pagehide`), só se ≥ 3s | `engagement_seconds` |

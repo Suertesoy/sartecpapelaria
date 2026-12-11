@@ -43,8 +43,9 @@ function trackEvent(nome, params = {}, opcoes = {}) {
     params
   );
 
-  // Consentimento (assets/consent.js): sem autorização de medição, nada vai para GA4 nem PostHog
-  // — nem fica na fila do dataLayer para ser enviado depois.
+  // Consentimento (assets/consent.js): eventos personalizados só vão ao GA4 com autorização de medição
+  // (nem ficam na fila do dataLayer para sair depois). O PostHog, antes do aceite, roda anônimo em
+  // memória (sem cookie nem storage) e recebe só a lista fechada de eventos.
   const medicaoPermitida = !!(window.SartecConsent && window.SartecConsent.analyticsPermitido());
 
   try {
@@ -55,7 +56,7 @@ function trackEvent(nome, params = {}, opcoes = {}) {
 
   try {
     // PostHog recebe só eventos e propriedades de uma lista fechada (ver EVENTOS em consent.js).
-    if (medicaoPermitida) window.SartecConsent.capturar(nome, params, opcoes);
+    if (window.SartecConsent) window.SartecConsent.capturar(nome, params, opcoes);
   } catch (_) { /* PostHog ausente ou com erro — ignorar silenciosamente */ }
 
   try {
@@ -103,6 +104,15 @@ function trackFaqOpen(origem, pergunta) {
   });
 }
 
+function trackStoreDirectionsClick(origem, provedor, url) {
+  trackEvent('store_directions_click', {
+    origin_page: origem,
+    event_category: 'store',
+    event_label: provedor,
+    target_url: url,
+  });
+}
+
 function trackExternalClick(origem, label, url) {
   trackEvent('external_click', {
     origin_page: origem,
@@ -117,6 +127,7 @@ window.trackWhatsappClick = trackWhatsappClick;
 window.trackCtaClick = trackCtaClick;
 window.trackFaqOpen = trackFaqOpen;
 window.trackExternalClick = trackExternalClick;
+window.trackStoreDirectionsClick = trackStoreDirectionsClick;
 
 /* =========================================================
    FUNIL ANÔNIMO — contagem sem cookies e sem identificar a pessoa
@@ -138,6 +149,7 @@ const FUNIL_MAPA = {
   school_list_analysis_completed: 'lista_resultado_view',
   school_list_submit_whatsapp: 'lista_whatsapp_click',
   whatsapp_click: 'whatsapp_click_geral',
+  store_directions_click: 'store_directions_click',
 };
 let _funilSessao = null;
 let _funilUtms = null;
@@ -256,10 +268,12 @@ function initAutoTracking() {
       return;
     }
     if (href.includes('google.com/maps') || href.includes('goo.gl/maps')) {
+      trackStoreDirectionsClick(origem, 'maps', href);
       trackExternalClick(origem, 'maps', href);
       return;
     }
     if (href.includes('waze.com')) {
+      trackStoreDirectionsClick(origem, 'waze', href);
       trackExternalClick(origem, 'waze', href);
       return;
     }

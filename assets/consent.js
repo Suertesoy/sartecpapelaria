@@ -3,12 +3,15 @@
    Carregado de forma SÍNCRONA no início do <head> de todas as páginas,
    antes de qualquer tag.
 
-   Modelo: Google Consent Mode v2 "básico".
+   Modelo: Google Consent Mode v2 "avançado".
    - Tudo começa negado (analytics_storage, ad_storage, ad_user_data, ad_personalization).
-   - gtag.js (GA4) e PostHog NÃO são baixados antes de a pessoa aceitar a medição.
-   - Recusar/revogar: consentimento volta a "denied", GA4 é desligado
-     (ga-disable), PostHog faz opt-out e os cookies/armazenamento de
-     medição são apagados.
+   - Antes do aceite o GA4 carrega negado: sem cookie e sem client id (pings sem cookies).
+     Ao aceitar: consent update "granted" (+ 1 page_view para não perder a origem da campanha).
+   - PostHog antes do aceite: persistence "memory" (sem cookie, sem localStorage),
+     person_profiles "identified_only". Ao aceitar passa a persistir normalmente.
+     Recusar/revogar mantém (ou volta ao) modo anônimo e apaga o que foi persistido.
+   - Do Not Track / Global Privacy Control ligados e sem aceite: nenhuma das duas ferramentas carrega.
+   - Eventos personalizados do GA4 (trackEvent) continuam só com aceite.
 
    PostHog:
    - Só liga com token configurado E em domínio de produção
@@ -101,12 +104,16 @@
   gtag('consent', 'default', estadoGoogle(atual));
   gtag('set', 'ads_data_redaction', true);
 
+  // Sinal do navegador pedindo para não ser medido (mesma regra do funil anônimo).
+  function sinalPrivacidade() {
+    try { return navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true; }
+    catch (_) { return false; }
+  }
+
   var gaCarregado = false;
-  function ligarGA4() {
+  function carregarGA4() {
     // GA4_ID vazio = GA4 desligado por completo (chave de emergência: ver README, "Recuperação").
-    if (!CONFIG.GA4_ID) return;
-    window['ga-disable-' + CONFIG.GA4_ID] = false;
-    if (gaCarregado) return;
+    if (!CONFIG.GA4_ID || gaCarregado) return;
     gaCarregado = true;
     gtag('js', new Date());
     gtag('config', CONFIG.GA4_ID);
@@ -146,8 +153,10 @@
     }
   }
 
-  function desligarGA4() {
-    window['ga-disable-' + CONFIG.GA4_ID] = true;
+  // Revogação depois de aceitar: o gtag ainda guarda o client id na memória desta página, então fica
+  // mudo até a próxima página, que já carrega negada (sem cookie e sem client id).
+  function pausarGA4() {
+    if (CONFIG.GA4_ID) window['ga-disable-' + CONFIG.GA4_ID] = true;
     apagarCookies(/^(_ga|_gid|_gat|_gcl_)/);
   }
 
@@ -171,6 +180,7 @@
   // Nada de nomes, telefones, nomes de arquivo, conteúdo de lista, IDs de item da lista escolar etc.
   var EVENTOS = {
     whatsapp_click: ['event_label'],
+    store_directions_click: ['event_label'],
     school_list_upload_file_selected: ['file_count', 'added_count'],
     school_list_form_attempt: [],
     school_list_form_error: ['reason'],
@@ -260,7 +270,8 @@
   function opcoesPostHog() {
     return {
       api_host: CONFIG.POSTHOG_HOST,
-      opt_out_capturing_by_default: true,
+      // Antes do aceite: memória apenas (sem cookie, sem localStorage). Com aceite salvo: persistência normal.
+      persistence: atual.analytics ? 'localStorage+cookie' : 'memory',
       person_profiles: 'identified_only', // nunca chamamos identify: sem perfis de pessoa
       autocapture: false,
       capture_pageview: true,              // site multipágina: 1 $pageview por carregamento
@@ -284,9 +295,6 @@
         recordBody: false,
       },
       before_send: beforeSend,
-      loaded: function (ph) {
-        ph.opt_in_capturing({ captureEventName: false });
-      },
     };
   }
 
@@ -295,30 +303,34 @@
     !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],Object.defineProperty(u,"toString",{configurable:!0,enumerable:!0,writable:!0,value:function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e}}),Object.defineProperty(u.people,"toString",{configurable:!0,enumerable:!0,writable:!0,value:function(){return u.toString(1)+".people (stub)"}}),o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagResult isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey getNextSurveyStep identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
   }
 
-  function ligarPostHog() {
-    if (!posthogPermitido()) return;
-    if (!phCarregado) {
-      phCarregado = true;
-      carregarSnippetPostHog();
-      window.posthog.init(CONFIG.POSTHOG_KEY, opcoesPostHog());
-    } else {
-      window.posthog.opt_in_capturing({ captureEventName: false });
-    }
+  // Inicia o PostHog (uma vez por página). Já em modo anônimo ou persistente conforme a escolha salva.
+  function iniciarPostHog() {
+    if (!posthogPermitido() || phCarregado) return;
+    phCarregado = true;
+    carregarSnippetPostHog();
+    window.posthog.init(CONFIG.POSTHOG_KEY, opcoesPostHog());
     phAtivo = true;
   }
 
-  function desligarPostHog() {
-    phAtivo = false;
+  // Aceite: passa a persistir normalmente (o SDK migra o id atual da memória para o armazenamento).
+  function persistirPostHog() {
+    iniciarPostHog();
+    if (phCarregado && window.posthog) {
+      try { window.posthog.set_config({ persistence: 'localStorage+cookie' }); } catch (_) {}
+    }
+  }
+
+  // Recusa/revogação: volta ao modo anônimo em memória e apaga o que tiver sido persistido.
+  function anonimizarPostHog() {
     pendenteBusca = null;
     clearTimeout(timerBusca);
     if (phCarregado && window.posthog) {
-      try { window.posthog.opt_out_capturing(); } catch (_) {}
       try { window.posthog.reset(); } catch (_) {} // descarta distinct_id e propriedades salvas
+      try { window.posthog.set_config({ persistence: 'memory' }); } catch (_) {}
     }
-    // Remove identificadores persistidos (mantém só a marca de opt-out do SDK, sem ID).
     try {
       Object.keys(localStorage).forEach(function (k) {
-        if (/^ph_.*_posthog$/.test(k)) localStorage.removeItem(k);
+        if (/^ph_.*_posthog$/.test(k) || /^__ph_opt_in_out_/.test(k)) localStorage.removeItem(k);
       });
       Object.keys(sessionStorage).forEach(function (k) {
         if (/^ph_/.test(k)) sessionStorage.removeItem(k);
@@ -385,10 +397,21 @@
   var ouvintes = [];
 
   function aplicar(e) {
+    var tinhaAceite = atual.analytics;
     atual = { analytics: !!e.analytics, marketing: !!e.marketing };
     gtag('consent', 'update', estadoGoogle(atual));
-    if (atual.analytics) { ligarGA4(); ligarPostHog(); }
-    else { desligarGA4(); desligarPostHog(); }
+    if (atual.analytics) {
+      if (CONFIG.GA4_ID) window['ga-disable-' + CONFIG.GA4_ID] = false;
+      var gaJaRodava = gaCarregado;
+      carregarGA4();
+      // A página de entrada já foi medida sem cookie; reenvia 1 page_view com consentimento para a
+      // sessão nascer com a origem da campanha (utm/gclid).
+      if (!tinhaAceite && gaJaRodava && CONFIG.GA4_ID) gtag('event', 'page_view');
+      persistirPostHog();
+    } else {
+      if (tinhaAceite) pausarGA4();
+      anonimizarPostHog();
+    }
     if (!atual.marketing) apagarCookies(/^_gcl_/);
     ouvintes.forEach(function (fn) { try { fn(atual); } catch (_) {} });
   }
@@ -399,7 +422,9 @@
     fecharBanner();
   }
 
-  if (escolha && escolha.analytics) { ligarGA4(); ligarPostHog(); }
+  // Carga da página: GA4 e PostHog sobem já no estado da escolha salva (negado/anônimo se não houve aceite),
+  // exceto com sinal de privacidade do navegador e sem aceite.
+  if (atual.analytics || !sinalPrivacidade()) { carregarGA4(); iniciarPostHog(); }
 
   /* ---------------- Banner ---------------- */
 
@@ -411,7 +436,7 @@
     return '' +
       '<div class="consent-card" role="dialog" aria-modal="false" aria-labelledby="consent-titulo" aria-describedby="consent-texto">' +
         '<p class="consent-titulo" id="consent-titulo">Sua privacidade</p>' +
-        '<p class="consent-texto" id="consent-texto">Com sua autorização, usamos cookies e ferramentas de medição (Google Analytics e PostHog) para entender como o site é usado e melhorar a experiência, e medimos resultados de anúncios do Google. Essas ferramentas só são ativadas depois da sua escolha. Independentemente da sua escolha, fazemos uma contagem anônima de acessos e ações, sem cookies e sem identificar você. O que você digita ou envia na lista escolar não entra em nenhuma medição.</p>' +
+        '<p class="consent-texto" id="consent-texto">Com sua autorização, usamos cookies e ferramentas de medição (Google Analytics e PostHog) para entender como o site é usado e melhorar a experiência, e medimos resultados de anúncios do Google. Antes da sua escolha, elas funcionam em modo anônimo: sem cookies e sem identificar você. Cookies e identificadores só são usados se você aceitar. Também fazemos uma contagem anônima de acessos e ações, sem cookies, independentemente da sua escolha. O que você digita ou envia na lista escolar não entra em nenhuma medição.</p>' +
         '<div class="consent-opcoes" id="consent-opcoes" hidden>' +
           '<label class="consent-opcao consent-opcao-fixa"><input type="checkbox" checked disabled> <span><strong>Essenciais</strong> — sempre ativos. Guardam no seu aparelho o progresso da lista escolar e esta escolha.</span></label>' +
           '<label class="consent-opcao"><input type="checkbox" id="consent-analytics"> <span><strong>Medição e melhoria do site</strong> — Google Analytics e PostHog: páginas visitadas e uso das ferramentas, sem seus dados pessoais.</span></label>' +

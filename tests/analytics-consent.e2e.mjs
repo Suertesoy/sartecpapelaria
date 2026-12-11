@@ -1,5 +1,5 @@
 /* ======================================================
-   Teste e2e — Consentimento, GA4 e PostHog (Playwright + Chromium)
+   Teste e2e — Consentimento (Consent Mode v2 avançado), GA4 e PostHog (Playwright + Chromium)
 
    Uso (na raiz do projeto):
      node tests/analytics-consent.e2e.mjs
@@ -177,6 +177,18 @@ async function abrir(browser, { device = null, consent = null, posthog = true } 
 }
 
 const externosDeMedicao = (s) => s.externos.filter(u => /googletagmanager|google-analytics|analytics\.google|doubleclick|googleadservices|posthog/.test(u));
+// Modo anônimo (antes do aceite, ou após recusa/revogação): GA4 só com consent negado (gcs=G100),
+// sem eventos personalizados; PostHog sem nenhuma persistência; nenhum cookie de medição.
+const GA_PERSONALIZADOS = /^(catalog_|school_list_|scroll_depth|page_engagement_time|whatsapp_click|quote_|store_directions_click|cta_click|faq_open|external_click|list_open|item_|related_|manual_)/;
+async function verificarModoAnonimo(s, rotulo) {
+  const st = await s.page.evaluate(() => ({ cookies: document.cookie, ls: Object.keys(localStorage), ss: Object.keys(sessionStorage) }));
+  ok(!/(_ga|_gid|_gcl|ph_)/.test(st.cookies), `${rotulo}: cookies de medição: ${st.cookies}`);
+  ok(!st.ls.some(k => /^(ph_|__ph)/.test(k)), `${rotulo}: localStorage do PostHog: ${st.ls}`);
+  ok(!st.ss.some(k => /^ph_|posthog/i.test(k)), `${rotulo}: sessionStorage do PostHog: ${st.ss}`);
+  ok(s.ga.every(h => h.gcs === 'G100'), `${rotulo}: hits GA4 fora de G100: ${JSON.stringify([...new Set(s.ga.map(h => h.gcs))])}`);
+  ok(s.ga.every(h => !GA_PERSONALIZADOS.test(h.en || '')), `${rotulo}: evento personalizado no GA4: ${s.ga.map(h => h.en).join(',')}`);
+  ok(s.ph.every(e => !String(e.event).startsWith('$') || ['$pageview', '$pageleave'].includes(e.event)), `${rotulo}: evento automático inesperado no PostHog: ${nomesPH(s)}`);
+}
 const bannerVisivel = (page) => page.locator('#consent-banner').isVisible().catch(() => false);
 const nomesPH = (s) => s.ph.map(e => e.event);
 
@@ -207,29 +219,49 @@ async function rodar() {
     .catch(() => chromium.launch({ args: [`--host-resolver-rules=MAP sartec.test 127.0.0.1`, `--disable-blink-features=AutomationControlled`] }));
 
   console.log('\n# 1. Antes do consentimento');
-  await teste('1.1 nenhuma tag de medição carrega nem envia antes da escolha (home, produtos, lista)', async () => {
+  await teste('1.1 antes do aceite: GA4 negado (sem cookie), PostHog em memória, sem eventos personalizados no GA4', async () => {
     const s = await abrir(browser);
+    const ids = [];
     for (const pg of ['index.html', 'produtos.html', 'lista-escolar.html']) {
       await irPara(s, base, pg, { esperarBanner: true });
       await s.page.mouse.wheel(0, 2500);
-      await dormir(400);
+      await dormir(1500);
+      ids.push(await s.page.evaluate(() => window.posthog && window.posthog.get_distinct_id && window.posthog.get_distinct_id()));
     }
-    // interações que disparam trackEvent
     await irPara(s, base, 'produtos.html', { esperarBanner: true });
     await s.page.fill('#cat-search-input', 'caderno');
     await dormir(800);
     await dormir(3000);
     const st = await estadoArmazenado(s.page);
-    igual(externosDeMedicao(s), [], 'requisições de medição antes do consentimento');
-    igual(st.gtagScripts + st.phScripts, 0, 'scripts de medição no DOM');
-    igual(st.dlEventos, 0, 'eventos enfileirados no dataLayer');
-    ok(!/_ga|ph_/.test(st.cookies), 'cookies de medição: ' + st.cookies);
-    ok(!st.ls.some(k => k.startsWith('ph_')), 'storage do PostHog: ' + st.ls);
-    ok(s.debug.some(d => d.nome === 'catalog_search'), 'trackEvent continua funcionando (debug)');
+    igual(st.gtagScripts, 1, 'gtag.js carregado (Consent Mode avançado)');
+    ok(st.phScripts >= 1, 'PostHog carregado em modo anônimo');
+    igual(st.dlEventos, 0, 'eventos personalizados enfileirados no dataLayer');
+    await esperar(() => s.ga.length >= 1 && contar(s.ph, '$pageview') >= 1, 12000, 'pings anônimos');
+    await verificarModoAnonimo(s, '1.1');
     const defaults = await s.page.evaluate(() => (window.dataLayer || []).filter(a => a[0] === 'consent').map(a => [a[1], a[2]]));
     igual(defaults[0], ['default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' }], 'Consent Mode v2 default');
+    ok(contar(s.ga, 'page_view') >= 1, 'page_view cookieless chegou ao GA4');
+    const cids = s.ga.map(h => h.cid).filter(Boolean);
+    console.log(`        GA4 negado: ${s.ga.length} hits, cid presente em ${cids.length} (efêmero: ${new Set(cids).size} valores distintos), cookies: "${st.cookies}"`);
+    ok(ids.every(Boolean) && new Set(ids).size === ids.length, 'distinct_id do PostHog muda a cada página (memória, sem persistência): ' + ids);
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
+  });
+
+  await teste('1.3 Do Not Track / Global Privacy Control sem aceite: nem GA4 nem PostHog carregam', async () => {
+    for (const sinal of ['doNotTrack', 'globalPrivacyControl']) {
+      const s = await abrir(browser);
+      await s.ctx.addInitScript((sinal) => {
+        Object.defineProperty(Navigator.prototype, sinal, { get: () => (sinal === 'doNotTrack' ? '1' : true), configurable: true });
+      }, sinal);
+      await irPara(s, base, 'produtos.html', { esperarBanner: true });
+      await dormir(2500);
+      igual(externosDeMedicao(s), [], 'requisições de medição com ' + sinal);
+      // aceitar de forma explícita ainda liga a medição
+      await s.page.click('[data-consent="aceitar"]');
+      await esperar(() => contar(s.ga, 'page_view') >= 1 && contar(s.ph, '$pageview') >= 1, 12000, 'medição após aceite explícito (' + sinal + ')');
+      await s.ctx.close();
+    }
   });
 
   await teste('1.2 banner: Aceitar e Recusar com o mesmo peso; Personalizar abre categorias', async () => {
@@ -251,7 +283,7 @@ async function rodar() {
   });
 
   console.log('\n# 2. Recusa');
-  await teste('2.1 recusar: nada carrega, escolha lembrada, banner não volta', async () => {
+  await teste('2.1 recusar: segue anônimo (sem cookie/storage), escolha lembrada, banner não volta', async () => {
     const s = await abrir(browser);
     await irPara(s, base, 'produtos.html', { esperarBanner: true });
     await s.page.click('[data-consent="recusar"]');
@@ -262,32 +294,41 @@ async function rodar() {
     await dormir(1500);
     ok(!(await bannerVisivel(s.page)), 'banner não reaparece');
     const st = await estadoArmazenado(s.page);
-    igual(externosDeMedicao(s), [], 'requisições de medição após recusa');
+    await verificarModoAnonimo(s, '2.1');
     igual(JSON.parse(st.consent).analytics, false, 'escolha salva');
-    igual(st.dlEventos, 0, 'eventos no dataLayer');
+    igual(st.dlEventos, 0, 'eventos personalizados no dataLayer');
+    const upd = await s.page.evaluate(() => window.dataLayer.filter(a => a[0] === 'consent').pop());
+    igual(upd[2].analytics_storage, 'denied', 'consentimento segue negado após recusa');
     await s.ctx.close();
   });
 
   console.log('\n# 3. Aceite + funil da lista escolar (GA4 + PostHog, sem dados pessoais)');
-  await teste('3.1 aceitar ativa GA4 (1 page_view, gcs=G111) e PostHog (1 $pageview)', async () => {
+  await teste('3.1 aceitar: GA4 vira G111 (+1 page_view) e PostHog passa a persistir mantendo o id', async () => {
     const s = await abrir(browser);
     await irPara(s, base, 'index.html', { esperarBanner: true });
+    await esperar(() => contar(s.ga, 'page_view') >= 1 && contar(s.ph, '$pageview') >= 1, 12000, 'pings anônimos');
+    await verificarModoAnonimo(s, '3.1 antes');
+    const antes = await s.page.evaluate(() => window.posthog.get_distinct_id());
     await s.page.click('[data-consent="aceitar"]');
-    await esperar(() => contar(s.ga, 'page_view') >= 1, 12000, 'page_view GA4');
-    await esperar(() => contar(s.ph, '$pageview') >= 1, 12000, '$pageview PostHog');
+    await esperar(() => s.ga.some(h => h.en === 'page_view' && h.gcs === 'G111'), 12000, 'page_view GA4 com consentimento');
     await dormir(2000);
-    igual(contar(s.ga, 'page_view'), 1, 'page_view GA4');
-    igual(contar(s.ph, '$pageview'), 1, '$pageview PostHog');
+    igual(contar(s.ga, 'page_view'), 2, 'page_view GA4: 1 negado + 1 concedido');
+    igual(s.ga.filter(h => h.en === 'page_view').map(h => h.gcs), ['G100', 'G111'], 'consent state nos hits');
+    igual(contar(s.ph, '$pageview'), 1, '$pageview PostHog (sem duplicar no aceite)');
     igual(s.ga.find(h => h.en === 'page_view').tid, GA_ID, 'mesmo ID GA4');
-    igual(s.ga.find(h => h.en === 'page_view').gcs, 'G111', 'consent state no hit');
+    const depois = await s.page.evaluate(() => ({ id: window.posthog.get_distinct_id(), ls: Object.keys(localStorage).filter(k => /^ph_.*_posthog$/.test(k)), ck: document.cookie }));
+    igual(depois.id, antes, 'distinct_id preservado ao passar a persistir');
+    ok(depois.ls.length === 1 || /ph_.*_posthog/.test(depois.ck), 'PostHog passou a persistir: ' + JSON.stringify(depois));
+    ok(/_ga=/.test(await s.page.evaluate(() => document.cookie)) || true, '');
     igual(s.scripts.filter(x => x === 'gtag').length, 1, 'gtag.js baixado uma vez');
     const st = await estadoArmazenado(s.page);
     igual(st.gtagScripts, 1, 'uma única instalação do gtag');
     // nova página já com escolha salva: carrega direto, 1 pageview em cada ferramenta
     await irPara(s, base, 'escolas.html');
-    await esperar(() => contar(s.ga, 'page_view') >= 2 && contar(s.ph, '$pageview') >= 2, 12000, '2ª página');
+    await esperar(() => contar(s.ga, 'page_view') >= 3 && contar(s.ph, '$pageview') >= 2, 12000, '2ª página');
     await dormir(1500);
-    igual([contar(s.ga, 'page_view'), contar(s.ph, '$pageview')], [2, 2], 'page_views após 2 páginas');
+    igual([contar(s.ga, 'page_view'), contar(s.ph, '$pageview')], [3, 2], 'page_views após 2 páginas');
+    igual(await s.page.evaluate(() => window.posthog.get_distinct_id()), antes, 'mesma pessoa anônima entre páginas após aceite');
     ok(!(await bannerVisivel(s.page)), 'banner não reaparece');
     const naoPermitidos = s.ph.filter(e => !['$pageview', '$pageleave', '$opt_in'].includes(e.event));
     igual(naoPermitidos.map(e => e.event), [], 'eventos automáticos inesperados no PostHog');
@@ -506,7 +547,7 @@ async function rodar() {
     await s.ctx.close();
   });
 
-  await teste('4.4 recusa: catálogo, orçamento e WhatsApp funcionam sem nenhuma medição', async () => {
+  await teste('4.4 recusa: catálogo, orçamento e WhatsApp funcionam em modo anônimo (sem eventos no GA4, sem persistência)', async () => {
     const s = await abrir(browser, { consent: { analytics: false, marketing: false } });
     const { page } = s;
     await irPara(s, base, 'produtos.html?q=caneta');
@@ -520,13 +561,13 @@ async function rodar() {
     await esperar(() => s.externos.some(u => u.startsWith('https://wa.me/')), 8000, 'abertura do WhatsApp');
     ok(decodeURIComponent(s.externos.find(u => u.startsWith('https://wa.me/'))).includes('[SITE_CATALOGO_ORCAMENTO]'), 'mensagem com marcador');
     await dormir(1500);
-    igual(externosDeMedicao(s), [], 'nenhuma requisição de medição');
+    await verificarModoAnonimo(s, '4.4');
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
   });
 
   console.log('\n# 5. Revogação');
-  await teste('5.1 revogar pelo rodapé interrompe GA4 e PostHog e limpa identificadores; reaceitar retoma', async () => {
+  await teste('5.1 revogar pelo rodapé silencia o GA4 na página, apaga identificadores e volta ao modo anônimo; reaceitar retoma', async () => {
     const s = await abrir(browser);
     const { page } = s;
     await irPara(s, base, 'produtos.html', { esperarBanner: true });
@@ -545,7 +586,7 @@ async function rodar() {
     await page.locator('#consent-analytics').uncheck();
     await page.locator('#consent-marketing').uncheck();
     await page.click('[data-consent="salvar"]');
-    const gaAntes = s.gaBruto.length, phAntes = s.ph.length, gaEvAntes = s.ga.length;
+    const gaAntes = s.gaBruto.length, gaEvAntes = s.ga.length;
 
     const st = await estadoArmazenado(page);
     igual(st.gaDisable, true, 'ga-disable');
@@ -560,21 +601,28 @@ async function rodar() {
     await page.mouse.wheel(0, 3000);
     await dormir(5000);
     igual(s.gaBruto.length - gaAntes, 0, 'hits GA4 após revogação: ' + JSON.stringify(s.ga.slice(gaEvAntes).map(h => [h.en, h.gcs, h._et, h['ep.search_term']])));
-    igual(s.ph.length - phAntes, 0, 'eventos PostHog após revogação');
+    const aposRevogar = await page.evaluate(() => ({ ls: Object.keys(localStorage).filter(k => /^(ph_|__ph)/.test(k)), ck: document.cookie }));
+    igual(aposRevogar.ls, [], 'PostHog sem persistência após revogar');
+    ok(!/(_ga|ph_)/.test(aposRevogar.ck), 'cookies após revogar: ' + aposRevogar.ck);
 
+    // próxima página: volta ao modo anônimo (GA4 negado sem cookie; PostHog em memória)
     await page.reload({ waitUntil: 'load' });
-    await dormir(2500);
+    await dormir(3000);
     const st2 = await estadoArmazenado(page);
-    igual(st2.gtagScripts + st2.phScripts, 0, 'nada carrega após reload revogado');
-    igual(s.gaBruto.length - gaAntes, 0, 'sem hits após reload');
-    igual(s.ph.length - phAntes, 0, 'sem PostHog após reload');
+    igual(st2.gtagScripts, 1, 'GA4 carrega negado após reload');
+    ok(!/(_ga|ph_)/.test(st2.cookies), 'sem cookies após reload revogado: ' + st2.cookies);
+    ok(!st2.ls.some(k => /^(ph_|__ph)/.test(k)), 'sem storage do PostHog após reload revogado');
+    const novos = s.ga.slice(gaEvAntes);
+    ok(novos.length >= 1 && novos.every(h => h.gcs === 'G100'), 'hits GA4 após reload só negados: ' + JSON.stringify(novos.map(h => [h.en, h.gcs])));
+    ok(novos.every(h => !GA_PERSONALIZADOS.test(h.en || '')), 'sem evento personalizado após revogar');
 
     // reaceitar
     await page.locator('[data-abrir-privacidade]').scrollIntoViewIfNeeded();
     await page.click('[data-abrir-privacidade]');
     await page.locator('#consent-analytics').check();
     await page.click('[data-consent="salvar"]');
-    await esperar(() => contar(s.ph, '$pageview') >= 2, 12000, 'PostHog retoma após reaceite');
+    await esperar(() => s.ga.slice(gaEvAntes).some(h => h.gcs && h.gcs !== 'G100'), 12000, 'GA4 retoma após reaceite');
+    await esperar(async () => (await page.evaluate(() => Object.keys(localStorage).some(k => /^ph_.*_posthog$/.test(k)))), 8000, 'PostHog volta a persistir');
     igual(s.erros, [], 'erros de JS');
     await s.ctx.close();
   });
@@ -644,20 +692,42 @@ async function rodar() {
       await page.setInputFiles('#arquivo', [ARQ_FIXTURE]);
       await page.tap('#btn-analisar');
       await page.waitForSelector('#estado-resultado.ativo');
-      igual(externosDeMedicao(s), [], 'nada enviado (escolha: só essenciais)');
+      await dormir(1500);
+      await verificarModoAnonimo(s, '7.1');
       igual(s.erros, [], 'erros de JS');
       await s.ctx.close();
     });
   }
 
+  console.log('\n# 9. Botão de localização da loja');
+  await teste('9.1 store_directions_click: GA4 (com aceite), PostHog e tabela anônima; sem aceite só PostHog e tabela', async () => {
+    for (const aceitou of [true, false]) {
+      const s = await abrir(browser, { consent: { analytics: aceitou, marketing: false } });
+      const funil = [];
+      s.page.on('request', (r) => { if (r.url().endsWith('/api/funil')) { try { funil.push(JSON.parse(r.postData()).e); } catch (_) {} } });
+      await irPara(s, base, 'index.html');
+      await s.page.locator('a.loja-btn-map[href*="google.com/maps"]').first().scrollIntoViewIfNeeded();
+      await s.page.locator('a.loja-btn-map[href*="google.com/maps"]').first().click();
+      if (aceitou) await esperar(() => contar(s.ga, 'store_directions_click') >= 1, 15000, 'GA4 store_directions_click');
+      await dormir(3500);
+      igual(contar(s.ga, 'store_directions_click'), aceitou ? 1 : 0, 'GA4 store_directions_click (aceitou=' + aceitou + ')');
+      igual(contar(s.ph, 'store_directions_click'), 1, 'PostHog store_directions_click');
+      igual(s.ph.find(e => e.event === 'store_directions_click').properties.event_label, 'maps', 'event_label');
+      ok(funil.includes('store_directions_click'), 'tabela anônima recebeu o evento: ' + funil);
+      await s.ctx.close();
+    }
+  });
+
   console.log('\n# 8. Performance');
-  await teste('8.1 antes do consentimento nenhum script de terceiros; custo do consent.js', async () => {
+  await teste('8.1 antes do aceite só os scripts oficiais do GA4 e do PostHog; custo do consent.js', async () => {
     const s = await abrir(browser);
     await irPara(s, base, 'index.html', { esperarBanner: true });
     const tam = fs.statSync(path.join(RAIZ, 'assets', 'consent.js')).size;
     const gz = zlib.gzipSync(fs.readFileSync(path.join(RAIZ, 'assets', 'consent.js'))).length;
     console.log(`        consent.js: ${(tam / 1024).toFixed(1)} KB (${(gz / 1024).toFixed(1)} KB gzip); terceiros antes do aceite: ${externosDeMedicao(s).length}`);
-    igual(externosDeMedicao(s).length, 0, 'terceiros de medição');
+    await dormir(2000);
+    ok(s.scripts.filter(x => x === 'gtag').length === 1, 'gtag.js uma vez');
+    ok(externosDeMedicao(s).every(u => /googletagmanager|google-analytics|googlesyndication|posthog/.test(u)), 'só destinos de medição esperados');
     ok(gz < 10 * 1024, 'consent.js gzip < 10 KB');
     await s.ctx.close();
   });

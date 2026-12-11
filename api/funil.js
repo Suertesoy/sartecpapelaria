@@ -17,6 +17,7 @@ export const EVENTOS = [
   'lista_resultado_view',
   'lista_whatsapp_click',
   'whatsapp_click_geral',
+  'store_directions_click',
 ];
 const DISPOSITIVOS = ['mobile', 'desktop'];
 const CONSENTIMENTOS = ['aceitou', 'recusou', 'sem_escolha'];

@@ -16,7 +16,8 @@ create table if not exists site_funil.eventos (
   id_evento     uuid primary key,                       -- deduplica reenvios
   evento        text not null check (evento in (
                   'lista_page_view', 'lista_file_selected', 'lista_analisar_click',
-                  'lista_resultado_view', 'lista_whatsapp_click', 'whatsapp_click_geral')),
+                  'lista_resultado_view', 'lista_whatsapp_click', 'whatsapp_click_geral',
+                  'store_directions_click')),
   criado_em     timestamptz not null default now(),     -- UTC
   sessao        text not null check (sessao ~ '^[0-9a-f]{16,32}$'),  -- aleatório, só em memória da página
   caminho       text not null check (caminho ~ '^/[A-Za-z0-9._/-]{0,99}$'),
