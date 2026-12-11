@@ -28,6 +28,28 @@ A mensagem leva `*Cidade:* …` logo abaixo de `*WhatsApp:*`. As grafias de São
 (`GRAFIAS_CIDADE_FRETE` em `assets/lista.js`) saem por extenso e mostram o aviso de frete grátis para compras
 **acima de** R$ 100,00. Sem cidade o botão de envio fica sem link. A cidade não vai para medição nem para a API.
 
+## Funil anônimo (sem cookies)
+
+Contagem de acessos e ações para **todos** os visitantes, aceitem ou não o aviso de cookies. GA4 e PostHog seguem só
+com aceite; o funil oficial é a tabela anônima, **sem somar** com GA4/PostHog (quem aceitou aparece nas duas fontes).
+
+- **Cliente** (`assets/app.js`, bloco "FUNIL ANÔNIMO"): `trackEvent` mapeia eventos existentes para
+  `lista_page_view` (abrir `/lista-escolar`), `lista_file_selected`, `lista_analisar_click` (clique, mesmo com
+  campo faltando), `lista_resultado_view`, `lista_whatsapp_click` (só após a validação passar) e
+  `whatsapp_click_geral` (qualquer link `wa.me`, exceto clique bloqueado). Envio por `fetch` com `keepalive`,
+  `credentials: 'omit'`, erros ignorados. Sem cookie, `localStorage` ou `sessionStorage`: id de sessão aleatório e
+  UTMs só em memória (somem ao recarregar). Com Do Not Track ou Global Privacy Control ligados, nada é registrado.
+- **Endpoint** (`api/funil.js`): mesma origem, lista fechada de eventos e campos, descarta robôs pelo User-Agent
+  (nunca gravado), ambiente (`producao`/`preview`/`local`) derivado do host, responde sempre 204. Chama a função
+  `public.registrar_funil_evento` do Supabase com a chave **anon**. Variáveis na Vercel:
+  `FUNIL_SUPABASE_URL` e `FUNIL_SUPABASE_ANON_KEY` (sem elas nada é gravado).
+- **Banco** (`docs/funil-anonimo/migracao.sql`): tabela `site_funil.eventos` num schema não exposto, RLS sem
+  políticas, escrita só pela função (CHECKs na tabela), leitura só por serviço. Projeto Supabase: "Sartec CRM".
+- **Relatório**: `docs/funil-anonimo/consulta-funil.sql` (por dia e `utm_campaign`, sessões distintas por etapa, taxas).
+- **Testes**: `node tests/funil.e2e.mjs` (critérios de aceite a–f, DNT/GPC) e `node --test tests/funil.api.test.js`.
+- **Aviso e política**: o aviso de cookies informa a contagem anônima (o comportamento de aceitar/recusar não mudou); a
+  minuta da política ganhou a seção 3.4-A. **Não publicar o texto novo sem confirmação** e revisão jurídica.
+
 ## Proteção da API de análise (chamadas pagas à IA)
 
 - **No código (vale em produção, sem estado):** `api/analisar-lista.js` só aceita POST da própria origem

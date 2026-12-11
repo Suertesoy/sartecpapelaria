@@ -411,7 +411,7 @@
     return '' +
       '<div class="consent-card" role="dialog" aria-modal="false" aria-labelledby="consent-titulo" aria-describedby="consent-texto">' +
         '<p class="consent-titulo" id="consent-titulo">Sua privacidade</p>' +
-        '<p class="consent-texto" id="consent-texto">Com sua autorização, usamos cookies e ferramentas de medição (Google Analytics e PostHog) para entender como o site é usado e melhorar a experiência, e medimos resultados de anúncios do Google. Nada disso é ativado antes da sua escolha. O que você digita ou envia na lista escolar não é repassado a essas ferramentas.</p>' +
+        '<p class="consent-texto" id="consent-texto">Com sua autorização, usamos cookies e ferramentas de medição (Google Analytics e PostHog) para entender como o site é usado e melhorar a experiência, e medimos resultados de anúncios do Google. Essas ferramentas só são ativadas depois da sua escolha. Independentemente da sua escolha, fazemos uma contagem anônima de acessos e ações, sem cookies e sem identificar você. O que você digita ou envia na lista escolar não entra em nenhuma medição.</p>' +
         '<div class="consent-opcoes" id="consent-opcoes" hidden>' +
           '<label class="consent-opcao consent-opcao-fixa"><input type="checkbox" checked disabled> <span><strong>Essenciais</strong> — sempre ativos. Guardam no seu aparelho o progresso da lista escolar e esta escolha.</span></label>' +
           '<label class="consent-opcao"><input type="checkbox" id="consent-analytics"> <span><strong>Medição e melhoria do site</strong> — Google Analytics e PostHog: páginas visitadas e uso das ferramentas, sem seus dados pessoais.</span></label>' +

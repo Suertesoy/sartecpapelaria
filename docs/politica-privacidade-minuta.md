@@ -78,6 +78,18 @@ fornecedor e não é controlada pelo site **[A CONFIRMAR: prazo de retenção ap
 | PostHog (servidores nos EUA) | Medição | funil e usabilidade com lista fechada de eventos; IP anonimizado; **sem** gravação de sessão, mapas de calor ou captura automática de cliques |
 | Sinais de anúncios do Google (Consent Mode) | Publicidade | medir resultados de anúncios do Google **[A CONFIRMAR: vínculo com Google Ads e uso de conversões]** |
 
+### 3.4-A Contagem anônima de acessos e ações (sem cookies)
+
+Independentemente da sua escolha sobre cookies, o site registra uma contagem anônima de acessos e ações, sem cookies
+e sem identificar você: página aberta, etapa usada da lista escolar (por exemplo, enviar arquivo, analisar, clicar no
+WhatsApp), origem da campanha (parâmetros `utm` da URL), tipo de aparelho (celular ou computador), sua escolha sobre
+cookies e a data e hora. Não gravamos IP, navegador completo, nome, WhatsApp, cidade, nem o conteúdo da lista. Um
+código aleatório, que existe só na memória da página e desaparece ao fechá-la ou recarregá-la, agrupa as ações de uma
+mesma abertura; ele não reconhece você em outras visitas. Respeitamos os sinais Do Not Track e Global Privacy Control:
+com eles ligados, nada é registrado. A Vercel (hospedagem) e o Supabase (banco, região São Paulo) processam o endereço
+IP da requisição na infraestrutura deles, como em qualquer acesso, e o site não o grava
+**[A CONFIRMAR com o jurídico: enquadramento como dado anônimo e texto final]**.
+
 Nunca enviamos a essas ferramentas o que você digita ou envia na lista escolar (nomes, telefone, escola,
 cidade, arquivos ou conteúdo da mensagem). Os eventos registram apenas ações, como "lista analisada" ou "item marcado",
 e contagens.

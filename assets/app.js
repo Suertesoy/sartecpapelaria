@@ -66,6 +66,9 @@ function trackEvent(nome, params = {}, opcoes = {}) {
     }
   } catch (_) { /* Vercel Analytics ausente ou com erro — ignorar silenciosamente */ }
 
+  // Contagem anônima do funil (independe do aceite; ver bloco FUNIL ANÔNIMO abaixo).
+  try { funilDeTrackEvent(nome, opcoes); } catch (_) { /* nunca quebra a página */ }
+
   try {
     if (window.SARTEC_DEBUG_ANALYTICS) {
       console.debug('[Sartec Analytics]', nome, payload);
@@ -114,6 +117,110 @@ window.trackWhatsappClick = trackWhatsappClick;
 window.trackCtaClick = trackCtaClick;
 window.trackFaqOpen = trackFaqOpen;
 window.trackExternalClick = trackExternalClick;
+
+/* =========================================================
+   FUNIL ANÔNIMO — contagem sem cookies e sem identificar a pessoa
+   Roda para todos os visitantes, aceitem ou não o aviso de cookies; GA4 e PostHog seguem só com aceite.
+   - Uma linha por evento, enviada ao próprio site (/api/funil). Nunca vai a terceiros.
+   - Sem cookie, sem localStorage/sessionStorage, sem fingerprint. O id de sessão e os UTMs vivem
+     só em memória (somem ao recarregar ou fechar a página).
+   - Só lista fechada de eventos e campos: nome do evento, caminho da página, UTMs da URL desta página,
+     tipo de aparelho, estado do consentimento e um id de evento para deduplicar. Nada digitado,
+     enviado ou lido da lista entra aqui.
+   - Do Not Track / Global Privacy Control ligados: nada é registrado.
+   - Falha de envio é ignorada: nunca quebra a página nem a ferramenta da lista.
+   ========================================================= */
+const FUNIL_ENDPOINT = '/api/funil';
+// evento do trackEvent -> evento do funil
+const FUNIL_MAPA = {
+  school_list_upload_file_selected: 'lista_file_selected',
+  school_list_form_attempt: 'lista_analisar_click',
+  school_list_analysis_completed: 'lista_resultado_view',
+  school_list_submit_whatsapp: 'lista_whatsapp_click',
+  whatsapp_click: 'whatsapp_click_geral',
+};
+let _funilSessao = null;
+let _funilUtms = null;
+
+function funilBloqueadoPeloNavegador() {
+  try {
+    return navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true;
+  } catch (_) { return false; }
+}
+
+function funilAleatorio(bytes) {
+  const buf = new Uint8Array(bytes);
+  (window.crypto || window.msCrypto).getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function funilUuid() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+  const h = funilAleatorio(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+function funilUtms() {
+  if (_funilUtms) return _funilUtms;
+  const u = { us: null, um: null, uc: null, ut: null };
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const ler = (k) => {
+      const v = (q.get(k) || '').trim();
+      return /^[\p{L}\p{N}_\-. +|:]{1,100}$/u.test(v) ? v : null;
+    };
+    u.us = ler('utm_source'); u.um = ler('utm_medium'); u.uc = ler('utm_campaign'); u.ut = ler('utm_content');
+  } catch (_) { /* sem UTMs */ }
+  _funilUtms = u;
+  return u;
+}
+
+function funilConsentimento() {
+  const c = window.SartecConsent;
+  if (!c || typeof c.escolhaFeita !== 'function') return 'sem_escolha';
+  if (!c.escolhaFeita()) return 'sem_escolha';
+  return c.analyticsPermitido() ? 'aceitou' : 'recusou';
+}
+
+function funilRegistrar(evento) {
+  try {
+    if (funilBloqueadoPeloNavegador()) return;
+    if (!_funilSessao) _funilSessao = funilAleatorio(12);
+    const u = funilUtms();
+    const corpo = JSON.stringify({
+      e: evento,
+      id: funilUuid(),
+      s: _funilSessao,
+      p: window.location.pathname,
+      us: u.us, um: u.um, uc: u.uc, ut: u.ut,
+      d: window.innerWidth < 768 ? 'mobile' : 'desktop',
+      c: funilConsentimento(),
+    });
+    // credentials: 'omit' — nenhum cookie acompanha o envio. keepalive deixa o envio terminar
+    // mesmo se a página for fechada logo em seguida (ex.: clique que abre o WhatsApp).
+    const p = fetch(FUNIL_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: corpo,
+      keepalive: true,
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (_) { /* nunca quebra a página */ }
+}
+
+function funilDeTrackEvent(nome, opcoes) {
+  const evento = FUNIL_MAPA[nome];
+  if (!evento) return;
+  // Clique impedido pela validação (ex.: sem nome da criança ou sem cidade): não conta.
+  if (nome === 'whatsapp_click' && opcoes && opcoes.bloqueado) return;
+  funilRegistrar(evento);
+}
+
+function funilPaginaDaLista() {
+  return /^\/lista-escolar(\.html)?\/?$/.test(window.location.pathname);
+}
 
 /* ---- Debounce simples por elemento, evita evento duplicado em cliques
         repetidos muito rápidos (ex: duplo clique acidental). ---- */
@@ -758,6 +865,7 @@ window.SartecInit = function ({ active, fab }) {
 
     // Analytics — iniciado depois de header, footer e FAB estarem no DOM
     initAutoTracking();
+    if (funilPaginaDaLista()) funilRegistrar('lista_page_view');
     initFaqTracking();
     initPageEngagementTracking();
     initScrollDepthTracking();
